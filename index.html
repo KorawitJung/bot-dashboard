@@ -195,7 +195,8 @@ function visibleApis(topic, type) {
 
 async function loadRows(api) {
   if (!state.rows[api.api_id]) {
-    const res = await fetch(`data/${api.api_id}.json`);
+    // index.json is fetched uncached; its update time makes each data URL change with the data.
+    const res = await fetch(`data/${api.api_id}.json?v=${encodeURIComponent(state.index.updated)}`);
     if (!res.ok) throw new Error(`data/${api.api_id}.json: HTTP ${res.status}`);
     const file = await res.json();
     state.rows[api.api_id] = file.rows;
@@ -269,7 +270,7 @@ async function renderCatalog() {
   if (!show) return;
   if (!cat.list) {
     const [list, picked] = await Promise.all([
-      fetch("data/catalog.json").then((r) => (r.ok ? r.json() : [])),
+      fetch(`data/catalog.json?v=${encodeURIComponent(state.index.updated)}`).then((r) => (r.ok ? r.json() : [])),
       fetch("series.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : [])),
     ]);
     cat.list = list;
