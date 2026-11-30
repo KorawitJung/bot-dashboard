@@ -186,6 +186,10 @@ def main():
                     print(f"warning: {api['api_id']} returned no rows")
                 path.write_text(json.dumps({"api_id": api["api_id"], "rows": rows}), encoding="utf-8")
                 entry.update(status="ok", rows_saved=len(new_rows))
+            except urllib.error.HTTPError as exc:
+                # Keep BOT's own reason: it tells a wrong key apart from a blocked caller.
+                reason = " ".join(exc.read(200).decode("utf-8", "replace").split())
+                entry.update(status="failed", error=f"HTTP {exc.code}: {reason}"[:300])
             except Exception as exc:
                 entry.update(status="failed", error=str(exc)[:300])
         log.append(entry)
