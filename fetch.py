@@ -51,9 +51,25 @@ def to_rows(records):
     return rows
 
 
+def to_auction_rows(api, records):
+    """One row per record (e.g. one bond auction), keeping only the configured columns."""
+    rows = []
+    for rec in records:
+        row = {"date": rec[api["date_field"]][:10], "id": rec[api["id_field"]]}
+        for field in api["columns"]:
+            value = rec.get(field, "")
+            row[field] = as_number(value) if as_number(value) is not None else value
+        rows.append(row)
+    return rows
+
+
+def row_key(row):
+    return row["date"], row.get("series") or row.get("id")
+
+
 def fetch_api(api, start, end):
     """BOT allows at most 31 days per request, so ask in 31-day windows."""
-    rows = []
+    records = []
     while start <= end:
         stop = min(start + timedelta(days=30), end)
         url = api["url"].format(start=start, end=stop)
@@ -62,16 +78,16 @@ def fetch_api(api, start, end):
             "Accept": "application/json",
         })
         with urllib.request.urlopen(req, timeout=60) as resp:
-            rows += to_rows(find_records(json.load(resp)))
+            records += find_records(json.load(resp))
         start = stop + timedelta(days=1)
-    return rows
+    return to_auction_rows(api, records) if api.get("layout") == "records" else to_rows(records)
 
 
 def merge(path, new_rows):
     old = json.loads(path.read_text(encoding="utf-8"))["rows"] if path.exists() else []
-    by_key = {(r["date"], r["series"]): r for r in old}
-    by_key.update({(r["date"], r["series"]): r for r in new_rows})
-    return sorted(by_key.values(), key=lambda r: (r["date"], r["series"]))
+    by_key = {row_key(r): r for r in old}
+    by_key.update({row_key(r): r for r in new_rows})
+    return sorted(by_key.values(), key=row_key)
 
 
 def main():
@@ -101,7 +117,7 @@ def main():
 
     index = {
         "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "apis": [{k: a[k] for k in ("api_id", "name", "topic", "api_type")} for a in apis
+        "apis": [{k: v for k, v in a.items() if k not in ("url", "key_env")} for a in apis
                  if (DATA / f"{a['api_id']}.json").exists()],
         "last_run": log,
     }

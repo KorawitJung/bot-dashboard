@@ -103,6 +103,47 @@ function pivot(rows, period, from, to) {
   return { series, table };
 }
 
+// Record APIs (one row per event, e.g. a bond auction): Day lists every record;
+// Week and Month summarize per group with counts, sums and averages.
+function recordTable(api, rows, period, from, to) {
+  const cols = Object.keys(api.columns);
+  const inRange = rows.filter((r) => !(from && r.date < from) && !(to && r.date > to))
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+  if (period === "Day") {
+    return { header: ["Date", ...Object.values(api.columns)], table: inRange.map((r) => [r.date, ...cols.map((c) => r[c])]) };
+  }
+  const s = api.summary, label = (c) => api.columns[c];
+  const sumCols = s.sum, wCols = Object.keys(s.weighted_avg), avgCols = s.avg;
+  const header = [period, label(api.group_by), "Auctions", ...sumCols.map(label), ...wCols.map((c) => label(c) + " (weighted)"), ...avgCols.map(label)];
+  const groups = new Map();
+  for (const r of inRange) {
+    const key = periodKey(r.date, period) + "\u0000" + r[api.group_by];
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  }
+  const num = (v) => (typeof v === "number" ? v : null);
+  const round = (v) => (v == null ? null : +v.toFixed(4));
+  const table = [...groups.entries()].map(([key, rs]) => {
+    const [p, g] = key.split("\u0000");
+    const sums = sumCols.map((c) => round(rs.reduce((t, r) => t + (num(r[c]) ?? 0), 0)));
+    const wavg = wCols.map((c) => {
+      const w = s.weighted_avg[c]; let top = 0, bottom = 0;
+      for (const r of rs) if (num(r[c]) != null && num(r[w])) { top += r[c] * r[w]; bottom += r[w]; }
+      return bottom ? round(top / bottom) : null;
+    });
+    const avgs = avgCols.map((c) => { const v = rs.map((r) => num(r[c])).filter((x) => x != null); return v.length ? round(v.reduce((a, b) => a + b) / v.length) : null; });
+    return [p, g, rs.length, ...sums, ...wavg, ...avgs];
+  });
+  return { header, table };
+}
+
+async function tableFor(api, period) {
+  const rows = await loadRows(api), from = $("from").value, to = $("to").value;
+  if (api.layout === "records") return recordTable(api, rows, period, from, to);
+  const { series, table } = pivot(rows, period, from, to);
+  return { header: [period, ...series], table };
+}
+
 function visibleApis(topic, type) {
   return state.index.apis.filter((a) => a.topic === topic && (type === "All" || a.api_type === type));
 }
@@ -140,10 +181,10 @@ async function renderCards() {
   const apis = visibleApis(state.topic, state.type);
   const color = colorOf(state.topic);
   const parts = await Promise.all(apis.map(async (api) => {
-    const { series, table } = pivot(await loadRows(api), state.period, $("from").value, $("to").value);
+    const { header, table } = await tableFor(api, state.period);
     const body = table.length
-      ? `<div class="scroll"><table><thead><tr><th>${state.period}</th>${series.map((s) => `<th>${esc(s)}</th>`).join("")}</tr></thead>
-         <tbody>${table.map((r) => `<tr><td>${esc(r[0])}</td>${r.slice(1).map((v) => `<td>${fmt(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+      ? `<div class="scroll"><table><thead><tr>${header.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+         <tbody>${table.map((r) => `<tr><td>${esc(r[0])}</td>${r.slice(1).map((v) => `<td>${typeof v === "number" ? fmt(v) : esc(v ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
       : `<div class="empty">No data in this date range.</div>`;
     return `<section class="card" style="--c:${color}"><h2>${esc(api.name)} <small>${esc(api.api_type)} · ${table.length} rows</small></h2>${body}</section>`;
   }));
@@ -174,9 +215,9 @@ const sheetName = (s) => s.replace(/[\\/?*[\]:]/g, " ").slice(0, 31);
 const fileName = (...parts) => "BOT_" + parts.join("_").replace(/[^\w-]+/g, "-") + ".xlsx";
 
 async function addSheet(XLSX, wb, api, period, name) {
-  const { series, table } = pivot(await loadRows(api), period, $("from").value, $("to").value);
-  const ws = XLSX.utils.aoa_to_sheet([[period, ...series], ...table]);
-  ws["!cols"] = [{ wch: 18 }, ...series.map((s) => ({ wch: Math.max(12, s.length + 2) }))];
+  const { header, table } = await tableFor(api, period);
+  const ws = XLSX.utils.aoa_to_sheet([header, ...table]);
+  ws["!cols"] = header.map((h) => ({ wch: Math.max(12, String(h).length + 2) }));
   XLSX.utils.book_append_sheet(wb, ws, sheetName(name));
 }
 

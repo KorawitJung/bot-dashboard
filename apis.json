@@ -21,6 +21,35 @@
   "topic": "Debt Securities",
   "api_type": "Auction",
   "key_env": "BOT_KEY_5",
-  "url": "https://gateway.api.bot.or.th/BondAuction/bond_auction_v2/?start_period={start}&end_period={end}"
+  "url": "https://gateway.api.bot.or.th/BondAuction/bond_auction_v2/?start_period={start}&end_period={end}",
+  "layout": "records",
+  "date_field": "auction_date",
+  "id_field": "isin_code",
+  "columns": {
+   "debt_securities_type": "Type",
+   "thaibma_symbol": "Symbol",
+   "time_to_maturity": "Term",
+   "coupon_rate": "Coupon",
+   "maturity_date": "Maturity",
+   "issue_amount_ncb_cb": "Offered (THB mn)",
+   "grand_total_amount": "Accepted (THB mn)",
+   "accepted_lowest_yield": "Lowest yield %",
+   "accepted_highest_yield": "Highest yield %",
+   "weighted_average_accepted_yield": "Avg yield %",
+   "bid_coverage_ratio": "Bid coverage (x)"
+  },
+  "group_by": "debt_securities_type",
+  "summary": {
+   "sum": [
+    "issue_amount_ncb_cb",
+    "grand_total_amount"
+   ],
+   "weighted_avg": {
+    "weighted_average_accepted_yield": "grand_total_amount"
+   },
+   "avg": [
+    "bid_coverage_ratio"
+   ]
+  }
  }
 ]

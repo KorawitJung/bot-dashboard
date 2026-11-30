@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30T08:48:29+00:00",
+ "updated": "2026-11-30T08:55:20+00:00",
  "apis": [
   {
    "api_id": "fx_daily_avg",
@@ -17,26 +17,55 @@
    "api_id": "bond_auction",
    "name": "Debt securities auction",
    "topic": "Debt Securities",
-   "api_type": "Auction"
+   "api_type": "Auction",
+   "layout": "records",
+   "date_field": "auction_date",
+   "id_field": "isin_code",
+   "columns": {
+    "debt_securities_type": "Type",
+    "thaibma_symbol": "Symbol",
+    "time_to_maturity": "Term",
+    "coupon_rate": "Coupon",
+    "maturity_date": "Maturity",
+    "issue_amount_ncb_cb": "Offered (THB mn)",
+    "grand_total_amount": "Accepted (THB mn)",
+    "accepted_lowest_yield": "Lowest yield %",
+    "accepted_highest_yield": "Highest yield %",
+    "weighted_average_accepted_yield": "Avg yield %",
+    "bid_coverage_ratio": "Bid coverage (x)"
+   },
+   "group_by": "debt_securities_type",
+   "summary": {
+    "sum": [
+     "issue_amount_ncb_cb",
+     "grand_total_amount"
+    ],
+    "weighted_avg": {
+     "weighted_average_accepted_yield": "grand_total_amount"
+    },
+    "avg": [
+     "bid_coverage_ratio"
+    ]
+   }
   }
  ],
  "last_run": [
   {
    "api_id": "fx_daily_avg",
    "status": "ok",
-   "rows_saved": 18240,
+   "rows_saved": 760,
    "error": ""
   },
   {
    "api_id": "ir_interbank",
    "status": "ok",
-   "rows_saved": 3205,
+   "rows_saved": 132,
    "error": ""
   },
   {
    "api_id": "bond_auction",
    "status": "ok",
-   "rows_saved": 1769,
+   "rows_saved": 206,
    "error": ""
   }
  ]
