@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30T09:52:38+00:00",
+ "updated": "2026-11-30T09:54:50+00:00",
  "apis": [
   {
    "api_id": "fx_daily_avg",
@@ -74,33 +74,33 @@
  "last_run": [
   {
    "api_id": "fx_daily_avg",
-   "status": "failed",
-   "rows_saved": 0,
-   "error": "HTTP 403: { \"error\": \"Access to this API has been disallowed\" }"
+   "status": "ok",
+   "rows_saved": 760,
+   "error": ""
   },
   {
    "api_id": "ir_interbank",
-   "status": "failed",
-   "rows_saved": 0,
-   "error": "HTTP 403: { \"error\": \"Access to this API has been disallowed\" }"
+   "status": "ok",
+   "rows_saved": 132,
+   "error": ""
   },
   {
    "api_id": "bond_auction",
-   "status": "failed",
-   "rows_saved": 0,
-   "error": "HTTP 403: { \"error\": \"Access to this API has been disallowed\" }"
+   "status": "ok",
+   "rows_saved": 7,
+   "error": ""
   },
   {
    "api_id": "fi_holidays",
-   "status": "failed",
-   "rows_saved": 0,
-   "error": "HTTP 403: { \"error\": \"Access to this API has been disallowed\" }"
+   "status": "ok",
+   "rows_saved": 21,
+   "error": ""
   },
   {
    "api_id": "stat_annual",
    "status": "failed",
    "rows_saved": 0,
-   "error": "HTTP 403: { \"error\": \"Access to this API has been disallowed\" }"
+   "error": "HTTP 429: { \"error\": \"Rate Limit Exceeded\" }"
   }
  ],
  "has_catalog": false
