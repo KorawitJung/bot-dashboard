@@ -1,0 +1,15 @@
+[
+  {
+    "api_id": "fx_daily_avg",
+    "name": "Daily average exchange rate",
+    "topic": "Exchange Rates",
+    "api_type": "Exchange rate",
+    "key_env": "BOT_KEY_2",
+    "url": "https://gateway.api.bot.or.th/Stat-ExchangeRate/v2/DAILY_AVG_EXG_RATE/?start_period={start}&end_period={end}"
+  },
+  {"api_id": "api_2", "name": "API 2", "topic": "Topic 2", "api_type": "Type 2", "key_env": "BOT_KEY_1", "url": ""},
+  {"api_id": "api_3", "name": "API 3", "topic": "Topic 3", "api_type": "Type 3", "key_env": "BOT_KEY_3", "url": ""},
+  {"api_id": "api_4", "name": "API 4", "topic": "Topic 4", "api_type": "Type 4", "key_env": "BOT_KEY_4", "url": ""},
+  {"api_id": "api_5", "name": "API 5", "topic": "Topic 5", "api_type": "Type 5", "key_env": "BOT_KEY_5", "url": ""},
+  {"api_id": "api_6", "name": "API 6", "topic": "Topic 6", "api_type": "Type 6", "key_env": "BOT_KEY_6", "url": ""}
+]

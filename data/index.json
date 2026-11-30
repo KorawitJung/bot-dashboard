@@ -1,0 +1,49 @@
+{
+ "updated": "2026-11-30T08:42:57+00:00",
+ "apis": [
+  {
+   "api_id": "fx_daily_avg",
+   "name": "Daily average exchange rate",
+   "topic": "Exchange Rates",
+   "api_type": "Exchange rate"
+  }
+ ],
+ "last_run": [
+  {
+   "api_id": "fx_daily_avg",
+   "status": "ok",
+   "rows_saved": 18240,
+   "error": ""
+  },
+  {
+   "api_id": "api_2",
+   "status": "skipped",
+   "rows_saved": 0,
+   "error": "no endpoint set in apis.json"
+  },
+  {
+   "api_id": "api_3",
+   "status": "skipped",
+   "rows_saved": 0,
+   "error": "no endpoint set in apis.json"
+  },
+  {
+   "api_id": "api_4",
+   "status": "skipped",
+   "rows_saved": 0,
+   "error": "no endpoint set in apis.json"
+  },
+  {
+   "api_id": "api_5",
+   "status": "skipped",
+   "rows_saved": 0,
+   "error": "no endpoint set in apis.json"
+  },
+  {
+   "api_id": "api_6",
+   "status": "skipped",
+   "rows_saved": 0,
+   "error": "no endpoint set in apis.json"
+  }
+ ]
+}

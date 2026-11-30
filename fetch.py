@@ -1,0 +1,112 @@
+"""Fetch every API in apis.json and save daily rows to data/<api_id>.json."""
+import json
+import os
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from config import load_env
+
+ROOT = Path(__file__).parent
+DATA = ROOT / "data"
+FIRST_RUN_DAYS = 365
+REFETCH_DAYS = 14
+
+
+def find_records(payload):
+    best = []
+    stack = [payload]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            if node and all(isinstance(x, dict) for x in node) and len(node) > len(best):
+                best = node
+            stack.extend(node)
+    return best
+
+
+def as_number(value):
+    try:
+        return float(str(value).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def to_rows(records):
+    rows = []
+    for rec in records:
+        date_key = next((k for k in rec if k == "period" or "date" in k.lower()), None)
+        if not date_key:
+            continue
+        day = str(rec[date_key])[:10]
+        labels = [str(v) for k, v in rec.items()
+                  if k != date_key and isinstance(v, str) and as_number(v) is None and len(v) <= 20]
+        prefix = " ".join(labels[:2])
+        for k, v in rec.items():
+            num = as_number(v) if k != date_key else None
+            if num is not None:
+                rows.append({"date": day, "series": f"{prefix} {k}".strip(), "value": num})
+    return rows
+
+
+def fetch_api(api, start, end):
+    """BOT allows at most 31 days per request, so ask in 31-day windows."""
+    rows = []
+    while start <= end:
+        stop = min(start + timedelta(days=30), end)
+        url = api["url"].format(start=start, end=stop)
+        req = urllib.request.Request(url, headers={
+            "Authorization": os.environ[api["key_env"]],
+            "Accept": "application/json",
+        })
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            rows += to_rows(find_records(json.load(resp)))
+        start = stop + timedelta(days=1)
+    return rows
+
+
+def merge(path, new_rows):
+    old = json.loads(path.read_text(encoding="utf-8"))["rows"] if path.exists() else []
+    by_key = {(r["date"], r["series"]): r for r in old}
+    by_key.update({(r["date"], r["series"]): r for r in new_rows})
+    return sorted(by_key.values(), key=lambda r: (r["date"], r["series"]))
+
+
+def main():
+    load_env()
+    DATA.mkdir(exist_ok=True)
+    apis = json.loads((ROOT / "apis.json").read_text(encoding="utf-8"))
+    today = date.today()
+    log = []
+    for api in apis:
+        path = DATA / f"{api['api_id']}.json"
+        entry = {"api_id": api["api_id"], "status": "skipped", "rows_saved": 0, "error": ""}
+        if not api["url"]:
+            entry["error"] = "no endpoint set in apis.json"
+        elif not os.environ.get(api["key_env"]):
+            entry["error"] = f"{api['key_env']} is empty"
+        else:
+            days = REFETCH_DAYS if path.exists() else FIRST_RUN_DAYS
+            try:
+                new_rows = fetch_api(api, today - timedelta(days=days), today)
+                rows = merge(path, new_rows)
+                path.write_text(json.dumps({"api_id": api["api_id"], "rows": rows}), encoding="utf-8")
+                entry.update(status="ok", rows_saved=len(new_rows))
+            except Exception as exc:
+                entry.update(status="failed", error=str(exc)[:300])
+        log.append(entry)
+        print(f"{entry['api_id']}: {entry['status']} {entry['rows_saved']} {entry['error']}")
+
+    index = {
+        "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "apis": [{k: a[k] for k in ("api_id", "name", "topic", "api_type")} for a in apis
+                 if (DATA / f"{a['api_id']}.json").exists()],
+        "last_run": log,
+    }
+    (DATA / "index.json").write_text(json.dumps(index, indent=1), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

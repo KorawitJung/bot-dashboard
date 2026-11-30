@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank of Thailand Data Dashboard</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --card: #fff; --ink: #1d2433; --muted: #6b7385; --line: #e4e7ef;
+    --accent: #2563eb;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 20px 28px 12px; }
+  h1 { margin: 0; font-size: 22px; }
+  .sub { color: var(--muted); margin-top: 4px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 28px; }
+  .tab { border: 0; border-radius: 999px; padding: 7px 14px; cursor: pointer; font: inherit;
+         background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  .tab[aria-selected="true"] { color: #fff; box-shadow: none; background: var(--c); }
+  .controls { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; padding: 16px 28px; }
+  label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+  select, input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 6px 14px; cursor: pointer; font: inherit; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .spacer { flex: 1; }
+  .btn { border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; font: inherit; font-weight: 600;
+         background: #16a34a; color: #fff; }
+  .btn.alt { background: #7c3aed; }
+  .btn:disabled { opacity: .6; cursor: wait; }
+  main { padding: 0 28px 28px; display: grid; gap: 18px; }
+  .card { background: var(--card); border-radius: 12px; box-shadow: 0 1px 2px rgb(0 0 0 / .06); overflow: hidden;
+          border-top: 4px solid var(--c); }
+  .card h2 { font-size: 15px; margin: 0; padding: 12px 16px; display: flex; gap: 10px; align-items: baseline; }
+  .card h2 small { color: var(--muted); font-weight: 400; }
+  .scroll { overflow: auto; max-height: 420px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 12px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th { position: sticky; top: 0; background: #f0f2f8; font-weight: 600; z-index: 1; }
+  th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: inherit; }
+  td:first-child { background: #fff; }
+  tbody tr:hover td { background: #f7f9ff; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .runs { font-size: 12px; color: var(--muted); padding: 0 28px 28px; }
+  .runs b.ok { color: #16a34a; } .runs b.failed { color: #dc2626; } .runs b.skipped { color: #d97706; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bank of Thailand Data Dashboard</h1>
+  <div class="sub" id="updated">Loading…</div>
+</header>
+<nav class="tabs" id="tabs" role="tablist"></nav>
+<section class="controls">
+  <label>API type <select id="type"></select></label>
+  <label>Period
+    <span class="seg" id="period">
+      <button data-p="Day" aria-pressed="true">Day</button>
+      <button data-p="Week" aria-pressed="false">Week</button>
+      <button data-p="Month" aria-pressed="false">Month</button>
+    </span>
+  </label>
+  <label>From <input type="date" id="from"></label>
+  <label>To <input type="date" id="to"></label>
+  <span class="spacer"></span>
+  <button class="btn" id="dl">⬇ Download this view (.xlsx)</button>
+  <button class="btn alt" id="dlAll">⬇ Download all topics</button>
+</section>
+<main id="cards"></main>
+<div class="runs" id="runs"></div>
+
+<script>
+const PALETTE = ["#2563eb", "#16a34a", "#db2777", "#ea580c", "#7c3aed", "#0891b2", "#ca8a04", "#dc2626"];
+const state = { index: null, rows: {}, topic: null, type: "All", period: "Day" };
+const $ = (id) => document.getElementById(id);
+
+const topics = () => [...new Set(state.index.apis.map((a) => a.topic))];
+const colorOf = (topic) => PALETTE[topics().indexOf(topic) % PALETTE.length];
+
+function periodKey(day, period) {
+  if (period === "Day") return day;
+  if (period === "Month") return day.slice(0, 7);
+  const d = new Date(day + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return "Week of " + d.toISOString().slice(0, 10);
+}
+
+// rows -> { series: [...], table: [[period, v1, v2...]] }, averaging within a week or month
+function pivot(rows, period, from, to) {
+  const series = [...new Set(rows.map((r) => r.series))].sort();
+  const col = new Map(series.map((s, i) => [s, i]));
+  const groups = new Map();
+  for (const r of rows) {
+    if ((from && r.date < from) || (to && r.date > to)) continue;
+    const key = periodKey(r.date, period);
+    if (!groups.has(key)) groups.set(key, series.map(() => [0, 0]));
+    const cell = groups.get(key)[col.get(r.series)];
+    cell[0] += r.value; cell[1] += 1;
+  }
+  const table = [...groups.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    .map(([key, cells]) => [key, ...cells.map(([sum, n]) => (n ? +(sum / n).toFixed(6) : null))]);
+  return { series, table };
+}
+
+function visibleApis(topic, type) {
+  return state.index.apis.filter((a) => a.topic === topic && (type === "All" || a.api_type === type));
+}
+
+async function loadRows(api) {
+  if (!state.rows[api.api_id]) {
+    const res = await fetch(`data/${api.api_id}.json`);
+    state.rows[api.api_id] = (await res.json()).rows;
+  }
+  return state.rows[api.api_id];
+}
+
+function renderTabs() {
+  $("tabs").innerHTML = "";
+  for (const t of topics()) {
+    const b = document.createElement("button");
+    b.className = "tab"; b.textContent = t; b.role = "tab";
+    b.style.setProperty("--c", colorOf(t));
+    b.setAttribute("aria-selected", t === state.topic);
+    b.onclick = () => { state.topic = t; state.type = "All"; renderAll(); };
+    $("tabs").append(b);
+  }
+}
+
+function renderTypes() {
+  const types = ["All", ...new Set(state.index.apis.filter((a) => a.topic === state.topic).map((a) => a.api_type))];
+  $("type").innerHTML = types.map((t) => `<option ${t === state.type ? "selected" : ""}>${t}</option>`).join("");
+}
+
+const fmt = (v) => (v == null ? "" : v.toLocaleString(undefined, { maximumFractionDigits: 4 }));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function renderCards() {
+  const cards = $("cards");
+  const apis = visibleApis(state.topic, state.type);
+  const color = colorOf(state.topic);
+  const parts = await Promise.all(apis.map(async (api) => {
+    const { series, table } = pivot(await loadRows(api), state.period, $("from").value, $("to").value);
+    const body = table.length
+      ? `<div class="scroll"><table><thead><tr><th>${state.period}</th>${series.map((s) => `<th>${esc(s)}</th>`).join("")}</tr></thead>
+         <tbody>${table.map((r) => `<tr><td>${esc(r[0])}</td>${r.slice(1).map((v) => `<td>${fmt(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+      : `<div class="empty">No data in this date range.</div>`;
+    return `<section class="card" style="--c:${color}"><h2>${esc(api.name)} <small>${esc(api.api_type)} · ${table.length} rows</small></h2>${body}</section>`;
+  }));
+  cards.innerHTML = parts.join("") || `<div class="empty">No API in this topic yet.</div>`;
+}
+
+function renderRuns() {
+  const r = state.index.last_run || [];
+  $("runs").innerHTML = "Last fetch: " + r.map((e) =>
+    `${esc(e.api_id)} <b class="${esc(e.status)}">${esc(e.status)}</b>${e.error ? " (" + esc(e.error) + ")" : ""}`).join(" · ");
+}
+
+function renderAll() { renderTabs(); renderTypes(); renderCards(); }
+
+// SheetJS loads only when a download is clicked, so the page itself stays light.
+let xlsxReady;
+function loadXlsx() {
+  xlsxReady ??= new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+    s.onload = () => ok(window.XLSX); s.onerror = fail;
+    document.head.append(s);
+  });
+  return xlsxReady;
+}
+
+const sheetName = (s) => s.replace(/[\\/?*[\]:]/g, " ").slice(0, 31);
+const fileName = (...parts) => "BOT_" + parts.join("_").replace(/[^\w-]+/g, "-") + ".xlsx";
+
+async function addSheet(XLSX, wb, api, period, name) {
+  const { series, table } = pivot(await loadRows(api), period, $("from").value, $("to").value);
+  const ws = XLSX.utils.aoa_to_sheet([[period, ...series], ...table]);
+  ws["!cols"] = [{ wch: 18 }, ...series.map((s) => ({ wch: Math.max(12, s.length + 2) }))];
+  XLSX.utils.book_append_sheet(wb, ws, sheetName(name));
+}
+
+async function withBusy(btn, job) {
+  btn.disabled = true;
+  try { await job(); } catch (e) { alert("Download failed: " + e.message); } finally { btn.disabled = false; }
+}
+
+$("dl").onclick = () => withBusy($("dl"), async () => {
+  const XLSX = await loadXlsx();
+  const wb = XLSX.utils.book_new();
+  for (const api of visibleApis(state.topic, state.type)) await addSheet(XLSX, wb, api, state.period, api.name);
+  XLSX.writeFile(wb, fileName(state.topic, state.type, state.period));
+});
+
+// One file per topic; inside, one sheet per API and period (Day, Week, Month).
+$("dlAll").onclick = () => withBusy($("dlAll"), async () => {
+  const XLSX = await loadXlsx();
+  for (const topic of topics()) {
+    const wb = XLSX.utils.book_new();
+    for (const api of visibleApis(topic, "All"))
+      for (const p of ["Day", "Week", "Month"]) await addSheet(XLSX, wb, api, p, `${api.api_type} ${p}`);
+    XLSX.writeFile(wb, fileName(topic, "all-types"));
+  }
+});
+
+$("type").onchange = (e) => { state.type = e.target.value; renderCards(); };
+$("from").onchange = $("to").onchange = renderCards;
+$("period").onclick = (e) => {
+  const p = e.target.dataset.p; if (!p) return;
+  state.period = p;
+  for (const b of $("period").children) b.setAttribute("aria-pressed", b.dataset.p === p);
+  renderCards();
+};
+
+(async () => {
+  try {
+    state.index = await (await fetch("data/index.json", { cache: "no-store" })).json();
+  } catch {
+    $("updated").textContent = "No data yet. Run the “Fetch BOT data” workflow once on GitHub.";
+    return;
+  }
+  $("updated").textContent = "Data updated " + new Date(state.index.updated).toLocaleString() + " · refreshes daily at 09:00 Bangkok time";
+  state.topic = topics()[0];
+  renderRuns();
+  if (state.topic) renderAll();
+})();
+</script>
+</body>
+</html>

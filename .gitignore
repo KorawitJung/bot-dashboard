@@ -1,0 +1,5 @@
+# Real keys never get committed
+secrets/*
+!secrets/.env.example
+!secrets/README.md
+__pycache__/
