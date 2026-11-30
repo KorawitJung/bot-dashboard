@@ -25,6 +25,25 @@ Tables of Bank of Thailand (BOT) data, refreshed every day at 09:00 Bangkok time
 
 A failed API marks the run red but keeps that API's previous data.
 
+## Units
+
+Each table shows its unit under its title. A column names its own unit only when it differs from the table's. In Excel downloads every value column names its unit, because a sheet has no title. Dates in Excel are real date cells shown as `mm/dd/yy`.
+
+| Data | Unit | Source |
+|---|---|---|
+| Exchange rates | Baht per 1 unit of foreign currency | BOT, in the API response |
+| ↳ JPY | Baht per 100 JPY | Set in `apis.json`. BOT's header says per 1 unit, but JPY is about 21 baht in this data |
+| ↳ IDR | Baht per 1,000 IDR | Set in `apis.json`, for the same reason (about 1.9 baht) |
+| Interbank rates | Percent per annum | Set in `apis.json`. BOT leaves the unit empty and names it in the API title |
+| Bond auction amounts | Million baht (THB mn) | Assumed. BOT gives no unit; values run from 6,000 to 65,000 |
+| Bond auction yields | Percent | From the column names |
+| Statistics | Per series, e.g. Billion of Baht, percent | BOT, per series. An index such as CPI (2015=100) has no unit |
+| Holidays | None | No numbers |
+
+How `fetch.py` picks a unit: the unit BOT reports in `data_header.report_uoq_name_eng` (or per series for statistics), else `unit` in `apis.json`, else none. `series_units` in `apis.json` overrides the unit for series whose name starts with a given prefix. The units are saved in each `data/<api_id>.json` as `unit` and `series_units`.
+
+To set a unit BOT does not give, add `"unit": "..."` to that API in `apis.json`, or `"series_units": {"PREFIX ": "..."}` for some of its series.
+
 ## Add statistics series
 
 1. On the dashboard, open **Statistics** and search the catalog.
