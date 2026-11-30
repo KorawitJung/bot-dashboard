@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30T09:32:16+00:00",
+ "updated": "2026-11-30T09:47:48+00:00",
  "apis": [
   {
    "api_id": "fx_daily_avg",
@@ -49,14 +49,6 @@
    }
   },
   {
-   "api_id": "stat_annual",
-   "name": "Annual statistics",
-   "topic": "Statistics",
-   "api_type": "Annual",
-   "frequency": "Annual",
-   "layout": "observations"
-  },
-  {
    "api_id": "fi_holidays",
    "name": "Financial institutions' holidays",
    "topic": "Holidays",
@@ -69,32 +61,46 @@
     "HolidayDescription": "Holiday",
     "HolidayDescriptionThai": "\u0e27\u0e31\u0e19\u0e2b\u0e22\u0e38\u0e14"
    }
+  },
+  {
+   "api_id": "stat_annual",
+   "name": "Annual statistics",
+   "topic": "Statistics",
+   "api_type": "Annual",
+   "frequency": "Annual",
+   "layout": "observations"
   }
  ],
  "last_run": [
   {
    "api_id": "fx_daily_avg",
-   "status": "ok",
-   "rows_saved": 760,
-   "error": ""
+   "status": "failed",
+   "rows_saved": 0,
+   "error": "HTTP Error 403: Forbidden"
   },
   {
    "api_id": "ir_interbank",
-   "status": "ok",
-   "rows_saved": 132,
-   "error": ""
+   "status": "failed",
+   "rows_saved": 0,
+   "error": "HTTP Error 403: Forbidden"
   },
   {
    "api_id": "bond_auction",
-   "status": "ok",
-   "rows_saved": 7,
-   "error": ""
+   "status": "failed",
+   "rows_saved": 0,
+   "error": "HTTP Error 403: Forbidden"
   },
   {
    "api_id": "fi_holidays",
-   "status": "ok",
-   "rows_saved": 21,
-   "error": ""
+   "status": "failed",
+   "rows_saved": 0,
+   "error": "HTTP Error 403: Forbidden"
+  },
+  {
+   "api_id": "stat_annual",
+   "status": "failed",
+   "rows_saved": 0,
+   "error": "HTTP Error 403: Forbidden"
   }
  ],
  "has_catalog": false
