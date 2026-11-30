@@ -93,7 +93,7 @@ def period_to_date(period):
     return (period + "-01")[:10]
 
 
-def to_observation_rows(payload, names):
+def to_observation_rows(payload, names, units):
     """Statistics API: series[] each holding observations[{period_start, value}].
     names maps code -> label and keeps labels unique when BOT reuses a name."""
     rows = []
@@ -101,6 +101,7 @@ def to_observation_rows(payload, names):
         code, name = series["series_code"], series["series_name_eng"].strip()
         if names.setdefault(name, code) != code:
             name = f"{name} ({code})"
+        units[name] = (series.get("unit_eng") or "").strip()
         for obs in series["observations"]:
             value = as_number(obs["value"]) if obs["value"] not in (None, "") else None
             if value is not None:
@@ -108,21 +109,51 @@ def to_observation_rows(payload, names):
     return rows
 
 
+def find_unit(payload):
+    """BOT puts a table's unit in data_header.report_uoq_name_eng, e.g.
+    "(Unit: Baht / 1 Unit of Foreign Currency)". Empty or missing means none given."""
+    stack = [payload]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            unit = str(node.get("report_uoq_name_eng") or "").strip().strip("()")
+            if unit:
+                return unit.removeprefix("Unit:").strip()
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return ""
+
+
+def resolve_units(api, rows, reported):
+    """Table unit: what BOT reports, else what apis.json sets. Series units: what BOT
+    reports per series (statistics), plus apis.json overrides by series prefix."""
+    unit = reported.get("unit") or api.get("unit", "")
+    series_units = dict(reported.get("series", {}))
+    for prefix, override in api.get("series_units", {}).items():
+        for name in {r["series"] for r in rows if "series" in r}:
+            if name.startswith(prefix):
+                series_units[name] = override
+    return unit, {k: v for k, v in sorted(series_units.items()) if v and v != unit}
+
+
 def row_key(row):
     return row["date"], row.get("series") or row.get("id")
 
 
-def fetch_api(api, start, end):
-    """Ask per year for yearly APIs; otherwise in 31-day windows, BOT's limit per request."""
+def fetch_api(api, start, end, reported):
+    """Ask per year for yearly APIs; otherwise in 31-day windows, BOT's limit per request.
+    Fills reported with the units BOT gives: "unit" for the table, "series" per series."""
     records = []
     if api.get("layout") == "observations":
         rows, names = [], {}
+        reported["series"] = {}
         for i in range(0, len(api["codes"]), 10):
             url = OBSERVATIONS_URL.format(codes=",".join(api["codes"][i:i + 10]), end=end)
             req = urllib.request.Request(url, headers={
                 "Authorization": os.environ[api["key_env"]], "Accept": "application/json"})
             with urllib.request.urlopen(req, timeout=60) as resp:
-                rows += to_observation_rows(json.load(resp), names)
+                rows += to_observation_rows(json.load(resp), names, reported["series"])
         return rows
     if "{year}" in api["url"]:
         for year in range(start.year, end.year + 2):
@@ -136,7 +167,9 @@ def fetch_api(api, start, end):
                     raise
                 body = b""
             if body:  # 204 or 404 means that year is not published yet
-                records += find_records(json.loads(body))
+                payload = json.loads(body)
+                reported["unit"] = reported.get("unit") or find_unit(payload)
+                records += find_records(payload)
         start = end + timedelta(days=1)
     while start <= end:
         stop = min(start + timedelta(days=30), end)
@@ -146,7 +179,9 @@ def fetch_api(api, start, end):
             "Accept": "application/json",
         })
         with urllib.request.urlopen(req, timeout=60) as resp:
-            records += find_records(json.load(resp))
+            payload = json.load(resp)
+        reported["unit"] = reported.get("unit") or find_unit(payload)
+        records += find_records(payload)
         start = stop + timedelta(days=1)
     return to_auction_rows(api, records) if api.get("layout") == "records" else to_rows(records)
 
@@ -179,12 +214,16 @@ def main():
         else:
             days = REFETCH_DAYS if path.exists() else FIRST_RUN_DAYS
             try:
-                new_rows = fetch_api(api, today - timedelta(days=days), today)
+                reported = {}
+                new_rows = fetch_api(api, today - timedelta(days=days), today, reported)
                 # Statistics are refetched in full, so replace them; others merge new days in.
                 rows = new_rows if api.get("layout") == "observations" else merge(path, new_rows)
                 if not new_rows:
                     print(f"warning: {api['api_id']} returned no rows")
-                path.write_text(json.dumps({"api_id": api["api_id"], "rows": rows}), encoding="utf-8")
+                unit, series_units = resolve_units(api, rows, reported)
+                path.write_text(json.dumps({"api_id": api["api_id"], "unit": unit,
+                                            "series_units": series_units, "rows": rows},
+                                           ensure_ascii=False), encoding="utf-8")
                 entry.update(status="ok", rows_saved=len(new_rows))
             except urllib.error.HTTPError as exc:
                 # Keep BOT's own reason: it tells a wrong key apart from a blocked caller.
@@ -197,7 +236,7 @@ def main():
 
     index = {
         "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "apis": [{k: v for k, v in a.items() if k not in ("url", "key_env", "codes")} for a in apis
+        "apis": [{k: v for k, v in a.items() if k not in ("url", "key_env", "codes", "unit", "series_units")} for a in apis
                  if (DATA / f"{a['api_id']}.json").exists()],
         "last_run": log,
         "has_catalog": (DATA / "catalog.json").exists(),

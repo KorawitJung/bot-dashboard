@@ -95,7 +95,7 @@
 
 <script>
 const PALETTE = ["#2563eb", "#16a34a", "#db2777", "#ea580c", "#7c3aed", "#0891b2", "#ca8a04", "#dc2626"];
-const state = { index: null, rows: {}, topic: null, type: "All", period: "Day" };
+const state = { index: null, rows: {}, units: {}, topic: null, type: "All", period: "Day" };
 const $ = (id) => document.getElementById(id);
 
 const topics = () => [...new Set([...state.index.apis.map((a) => a.topic), ...(state.index.has_catalog ? ["Statistics"] : [])])];
@@ -184,7 +184,9 @@ async function tableFor(api, period) {
   const rows = await loadRows(api), from = $("from").value, to = $("to").value;
   if (api.layout === "records") return recordTable(api, rows, period, from, to);
   const { series, table } = pivot(rows, period, from, to);
-  return { header: [period, ...series], table };
+  // A column names its unit only when it differs from the table's (e.g. JPY per 100).
+  const own = state.units[api.api_id]?.series || {};
+  return { header: [period, ...series.map((x) => (own[x] ? `${x} (${own[x]})` : x))], table };
 }
 
 function visibleApis(topic, type) {
@@ -195,7 +197,9 @@ async function loadRows(api) {
   if (!state.rows[api.api_id]) {
     const res = await fetch(`data/${api.api_id}.json`);
     if (!res.ok) throw new Error(`data/${api.api_id}.json: HTTP ${res.status}`);
-    state.rows[api.api_id] = (await res.json()).rows;
+    const file = await res.json();
+    state.rows[api.api_id] = file.rows;
+    state.units[api.api_id] = { unit: file.unit || "", series: file.series_units || {} };
   }
   return state.rows[api.api_id];
 }
@@ -236,7 +240,7 @@ async function renderCards() {
       ? `<div class="scroll"><table><thead><tr>${header.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
          <tbody>${table.map((r) => `<tr><td>${esc(r[0])}</td>${r.slice(1).map((v) => `<td>${typeof v === "number" ? fmt(v) : esc(v ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
       : `<div class="empty">No data in this date range.</div>`;
-    return `<section class="card" style="--c:${color}"><h2>${esc(api.name)} <small>${esc(api.api_type)} · ${table.length} rows${esc(note)}</small></h2>${body}</section>`;
+    return `<section class="card" style="--c:${color}"><h2>${esc(api.name)} <small>${esc(api.api_type)}${state.units[api.api_id]?.unit ? " · Unit: " + esc(state.units[api.api_id].unit) : ""} · ${table.length} rows${esc(note)}</small></h2>${body}</section>`;
   }));
   cards.innerHTML = parts.join("") || `<div class="empty">No API in this topic yet.</div>`;
 }
@@ -325,12 +329,16 @@ function toExcelDate(value) {
 
 async function addSheet(XLSX, wb, api, period, name) {
   const { header, table } = await tableFor(api, period);
-  const ws = XLSX.utils.aoa_to_sheet([header, ...table]);
+  // The page shows the table's unit under its title; a sheet has no title, so every
+  // value column carries its unit (columns that already name one keep theirs).
+  const unit = api.layout === "records" ? "" : state.units[api.api_id]?.unit;
+  const head = header.map((h, i) => (i > 0 && unit && !String(h).endsWith(")") ? `${h} (${unit})` : h));
+  const ws = XLSX.utils.aoa_to_sheet([head, ...table]);
   table.forEach((row, r) => row.forEach((value, c) => {
     const serial = toExcelDate(value);
     if (serial !== null) ws[XLSX.utils.encode_cell({ r: r + 1, c })] = { t: "n", v: serial, z: "mm/dd/yy" };
   }));
-  ws["!cols"] = header.map((h) => ({ wch: Math.max(12, String(h).length + 2) }));
+  ws["!cols"] = head.map((h) => ({ wch: Math.max(12, String(h).length + 2) }));
   let sheet = sheetName(name), n = 2;
   while (wb.SheetNames.includes(sheet)) sheet = sheetName(name).slice(0, 28) + " " + n++;
   XLSX.utils.book_append_sheet(wb, ws, sheet);

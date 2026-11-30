@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30T09:54:50+00:00",
+ "updated": "2026-11-30T11:40:01+00:00",
  "apis": [
   {
    "api_id": "fx_daily_avg",
@@ -75,7 +75,7 @@
   {
    "api_id": "fx_daily_avg",
    "status": "ok",
-   "rows_saved": 760,
+   "rows_saved": 836,
    "error": ""
   },
   {
@@ -98,10 +98,10 @@
   },
   {
    "api_id": "stat_annual",
-   "status": "failed",
-   "rows_saved": 0,
-   "error": "HTTP 429: { \"error\": \"Rate Limit Exceeded\" }"
+   "status": "ok",
+   "rows_saved": 84,
+   "error": ""
   }
  ],
- "has_catalog": false
+ "has_catalog": true
 }
