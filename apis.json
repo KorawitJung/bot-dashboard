@@ -53,15 +53,6 @@
   }
  },
  {
-  "api_id": "stat_macro",
-  "name": "Inflation and GDP (annual)",
-  "topic": "Statistics",
-  "api_type": "Macro",
-  "key_env": "BOT_KEY_4",
-  "layout": "observations",
-  "url": "https://gateway.api.bot.or.th/observations/?series_code=EIMACROY00227,EIMACROY00228,EIMACROY00229,EIMACROY00230,EIMACROY00218,EIMACROY00219&start_period=2010-01-01&end_period={end}"
- },
- {
   "api_id": "fi_holidays",
   "name": "Financial institutions' holidays",
   "topic": "Holidays",
@@ -70,7 +61,7 @@
   "url": "https://gateway.api.bot.or.th/financial-institutions-holidays/?year={year}",
   "layout": "records",
   "date_field": "Date",
-  "id_field": "Date",
+  "id_field": "HolidayDescription",
   "columns": {
    "HolidayWeekDay": "Weekday",
    "HolidayDescription": "Holiday",

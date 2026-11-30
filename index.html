@@ -42,6 +42,13 @@
   td:first-child { background: #fff; }
   tbody tr:hover td { background: #f7f9ff; }
   .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .catalog { padding: 0 28px 18px; }
+  .catbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 0 16px; }
+  .catbar input[type=search] { flex: 1; min-width: 240px; }
+  .inline { display: inline-flex; flex-direction: row; gap: 6px; align-items: center; color: var(--ink); font-size: 13px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 8px 16px; }
+  #catRows td:nth-child(2), .catalog th:nth-child(2) { text-align: left; white-space: normal; min-width: 320px; }
+  #catRows td:first-child { text-align: center; }
   .runs { font-size: 12px; color: var(--muted); padding: 0 28px 28px; }
   .runs b.ok { color: #16a34a; } .runs b.failed { color: #dc2626; } .runs b.skipped { color: #d97706; }
 </style>
@@ -59,6 +66,8 @@
       <button data-p="Day" aria-pressed="true">Day</button>
       <button data-p="Week" aria-pressed="false">Week</button>
       <button data-p="Month" aria-pressed="false">Month</button>
+      <button data-p="Quarter" aria-pressed="false">Quarter</button>
+      <button data-p="Year" aria-pressed="false">Year</button>
     </span>
   </label>
   <label>From <input type="date" id="from"></label>
@@ -68,6 +77,20 @@
   <button class="btn alt" id="dlAll">⬇ Download all topics</button>
 </section>
 <main id="cards"></main>
+<section id="catalog" class="catalog" hidden>
+  <div class="card" style="--c:#64748b">
+    <h2>Series catalog <small id="catCount"></small></h2>
+    <div class="catbar">
+      <input id="catQ" type="search" placeholder="Search name or code, e.g. CPI, GDP, export">
+      <select id="catFreq"><option value="">All frequencies</option><option>Daily</option><option>Monthly</option><option>Quarterly</option><option>Annual</option></select>
+      <label class="inline"><input id="catActive" type="checkbox" checked> Still updated</label>
+      <span class="spacer"></span>
+      <button class="btn alt" id="catSave">Save series.json (<span id="catPicked">0</span>)</button>
+    </div>
+    <p class="hint">Tick series to track, save series.json, and replace the file in the repo. The next daily run fetches them.</p>
+    <div class="scroll"><table><thead><tr><th></th><th>Name</th><th>Code</th><th>Frequency</th><th>Unit</th><th>Latest</th></tr></thead><tbody id="catRows"></tbody></table></div>
+  </div>
+</section>
 <div class="runs" id="runs"></div>
 
 <script>
@@ -75,11 +98,22 @@ const PALETTE = ["#2563eb", "#16a34a", "#db2777", "#ea580c", "#7c3aed", "#0891b2
 const state = { index: null, rows: {}, topic: null, type: "All", period: "Day" };
 const $ = (id) => document.getElementById(id);
 
-const topics = () => [...new Set(state.index.apis.map((a) => a.topic))];
+const topics = () => [...new Set([...state.index.apis.map((a) => a.topic), ...(state.index.has_catalog ? ["Statistics"] : [])])];
 const colorOf = (topic) => PALETTE[topics().indexOf(topic) % PALETTE.length];
+
+// Which periods make sense for each data frequency: you can roll data up, never down.
+const PERIODS = ["Day", "Week", "Month", "Quarter", "Year"];
+const ALLOWED = {
+  Daily: PERIODS, Monthly: ["Month", "Quarter", "Year"],
+  Quarterly: ["Quarter", "Year"], Annual: ["Year"],
+};
+const periodsFor = (api) => ALLOWED[api.frequency || "Daily"] ?? PERIODS;
+const periodFor = (api, wanted) => (periodsFor(api).includes(wanted) ? wanted : periodsFor(api)[0]);
 
 function periodKey(day, period) {
   if (period === "Day") return day;
+  if (period === "Year") return day.slice(0, 4);
+  if (period === "Quarter") return `${day.slice(0, 4)}-Q${Math.floor((+day.slice(5, 7) - 1) / 3) + 1}`;
   if (period === "Month") return day.slice(0, 7);
   const d = new Date(day + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
@@ -160,6 +194,7 @@ function visibleApis(topic, type) {
 async function loadRows(api) {
   if (!state.rows[api.api_id]) {
     const res = await fetch(`data/${api.api_id}.json`);
+    if (!res.ok) throw new Error(`data/${api.api_id}.json: HTTP ${res.status}`);
     state.rows[api.api_id] = (await res.json()).rows;
   }
   return state.rows[api.api_id];
@@ -179,7 +214,7 @@ function renderTabs() {
 
 function renderTypes() {
   const types = ["All", ...new Set(state.index.apis.filter((a) => a.topic === state.topic).map((a) => a.api_type))];
-  $("type").innerHTML = types.map((t) => `<option ${t === state.type ? "selected" : ""}>${t}</option>`).join("");
+  $("type").innerHTML = types.map((t) => `<option ${t === state.type ? "selected" : ""}>${esc(t)}</option>`).join("");
 }
 
 const fmt = (v) => (v == null ? "" : v.toLocaleString(undefined, { maximumFractionDigits: 4 }));
@@ -190,12 +225,18 @@ async function renderCards() {
   const apis = visibleApis(state.topic, state.type);
   const color = colorOf(state.topic);
   const parts = await Promise.all(apis.map(async (api) => {
-    const { header, table } = await tableFor(api, state.period);
+    const period = periodFor(api, state.period);
+    let header, table;
+    try { ({ header, table } = await tableFor(api, period)); }
+    catch (e) { return `<section class="card" style="--c:${color}"><h2>${esc(api.name)}</h2><div class="empty">Could not load this data (${esc(e.message)}).</div></section>`; }
+    const rolled = api.layout !== "records" && period !== periodsFor(api)[0];
+    const note = (period === state.period ? "" : ` · shown by ${period}: data is ${(api.frequency || "").toLowerCase()}`)
+      + (rolled ? " · values are averages over each period" : "");
     const body = table.length
       ? `<div class="scroll"><table><thead><tr>${header.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
          <tbody>${table.map((r) => `<tr><td>${esc(r[0])}</td>${r.slice(1).map((v) => `<td>${typeof v === "number" ? fmt(v) : esc(v ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
       : `<div class="empty">No data in this date range.</div>`;
-    return `<section class="card" style="--c:${color}"><h2>${esc(api.name)} <small>${esc(api.api_type)} · ${table.length} rows</small></h2>${body}</section>`;
+    return `<section class="card" style="--c:${color}"><h2>${esc(api.name)} <small>${esc(api.api_type)} · ${table.length} rows${esc(note)}</small></h2>${body}</section>`;
   }));
   cards.innerHTML = parts.join("") || `<div class="empty">No API in this topic yet.</div>`;
 }
@@ -206,7 +247,54 @@ function renderRuns() {
     `${esc(e.api_id)} <b class="${esc(e.status)}">${esc(e.status)}</b>${e.error ? " (" + esc(e.error) + ")" : ""}`).join(" · ");
 }
 
-function renderAll() { renderTabs(); renderTypes(); renderCards(); }
+// Show only the period buttons that at least one visible table can use.
+function renderPeriods() {
+  const usable = new Set(visibleApis(state.topic, state.type).flatMap(periodsFor));
+  for (const b of $("period").children) b.hidden = !usable.has(b.dataset.p);
+  if (!usable.has(state.period)) state.period = PERIODS.find((p) => usable.has(p)) ?? "Day";
+  for (const b of $("period").children) b.setAttribute("aria-pressed", b.dataset.p === state.period);
+}
+
+function renderAll() { renderTabs(); renderTypes(); renderPeriods(); renderCards(); renderCatalog(); }
+
+// Catalog of every statistics series (data/catalog.json, built by catalog.py).
+const cat = { list: null, picked: null };
+async function renderCatalog() {
+  const show = state.topic === "Statistics";
+  $("catalog").hidden = !show;
+  if (!show) return;
+  if (!cat.list) {
+    const [list, picked] = await Promise.all([
+      fetch("data/catalog.json").then((r) => (r.ok ? r.json() : [])),
+      fetch("series.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : [])),
+    ]);
+    cat.list = list;
+    cat.picked = new Map(picked.map((s) => [s.code, s]));
+  }
+  const q = $("catQ").value.trim().toLowerCase(), freq = $("catFreq").value;
+  const recent = String(new Date().getFullYear() - 2);
+  const hits = cat.list.filter((s) =>
+    (!freq || s.frequency === freq) && (!$("catActive").checked || s.end >= recent) &&
+    (!q || s.code.toLowerCase().includes(q) || s.name.toLowerCase().includes(q) || s.name_th.includes(q)));
+  hits.sort((a, b) => cat.picked.has(b.code) - cat.picked.has(a.code));
+  $("catCount").textContent = `${hits.length.toLocaleString()} of ${cat.list.length.toLocaleString()} series${hits.length > 300 ? " · showing first 300" : ""}`;
+  $("catPicked").textContent = cat.picked.size;
+  $("catRows").innerHTML = hits.slice(0, 300).map((s) => `<tr><td><input type="checkbox" data-code="${esc(s.code)}" ${cat.picked.has(s.code) ? "checked" : ""}></td>
+    <td>${esc(s.name)}</td><td>${esc(s.code)}</td><td>${esc(s.frequency)}</td><td>${esc(s.unit)}</td><td>${esc(s.end)}</td></tr>`).join("");
+}
+$("catRows").onchange = (e) => {
+  const code = e.target.dataset.code; if (!code) return;
+  const s = cat.list.find((x) => x.code === code);
+  if (e.target.checked) cat.picked.set(code, { code, frequency: s.frequency, name: s.name });
+  else cat.picked.delete(code);
+  $("catPicked").textContent = cat.picked.size;
+};
+$("catQ").oninput = $("catFreq").onchange = $("catActive").onchange = renderCatalog;
+$("catSave").onclick = () => {
+  const blob = new Blob([JSON.stringify([...cat.picked.values()], null, 1)], { type: "application/json" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "series.json" });
+  a.click(); URL.revokeObjectURL(a.href);
+};
 
 // SheetJS loads only when a download is clicked, so the page itself stays light.
 let xlsxReady;
@@ -214,7 +302,8 @@ function loadXlsx() {
   xlsxReady ??= new Promise((ok, fail) => {
     const s = document.createElement("script");
     s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
-    s.onload = () => ok(window.XLSX); s.onerror = fail;
+    s.onload = () => ok(window.XLSX);
+    s.onerror = () => { xlsxReady = null; fail(new Error("could not load the Excel library")); };
     document.head.append(s);
   });
   return xlsxReady;
@@ -227,7 +316,9 @@ async function addSheet(XLSX, wb, api, period, name) {
   const { header, table } = await tableFor(api, period);
   const ws = XLSX.utils.aoa_to_sheet([header, ...table]);
   ws["!cols"] = header.map((h) => ({ wch: Math.max(12, String(h).length + 2) }));
-  XLSX.utils.book_append_sheet(wb, ws, sheetName(name));
+  let sheet = sheetName(name), n = 2;
+  while (wb.SheetNames.includes(sheet)) sheet = sheetName(name).slice(0, 28) + " " + n++;
+  XLSX.utils.book_append_sheet(wb, ws, sheet);
 }
 
 async function withBusy(btn, job) {
@@ -238,22 +329,21 @@ async function withBusy(btn, job) {
 $("dl").onclick = () => withBusy($("dl"), async () => {
   const XLSX = await loadXlsx();
   const wb = XLSX.utils.book_new();
-  for (const api of visibleApis(state.topic, state.type)) await addSheet(XLSX, wb, api, state.period, api.name);
+  for (const api of visibleApis(state.topic, state.type)) await addSheet(XLSX, wb, api, periodFor(api, state.period), api.name);
   XLSX.writeFile(wb, fileName(state.topic, state.type, state.period));
 });
 
-// One file per topic; inside, one sheet per API and period (Day, Week, Month).
+// One file with a sheet per API and each period its data supports
+// (one file, because browsers block a burst of downloads).
 $("dlAll").onclick = () => withBusy($("dlAll"), async () => {
   const XLSX = await loadXlsx();
-  for (const topic of topics()) {
-    const wb = XLSX.utils.book_new();
-    for (const api of visibleApis(topic, "All"))
-      for (const p of ["Day", "Week", "Month"]) await addSheet(XLSX, wb, api, p, `${api.api_type} ${p}`);
-    XLSX.writeFile(wb, fileName(topic, "all-types"));
-  }
+  const wb = XLSX.utils.book_new();
+  for (const api of state.index.apis)
+    for (const p of periodsFor(api)) await addSheet(XLSX, wb, api, p, `${api.api_id} ${p}`);
+  XLSX.writeFile(wb, fileName("all-topics"));
 });
 
-$("type").onchange = (e) => { state.type = e.target.value; renderCards(); };
+$("type").onchange = (e) => { state.type = e.target.value; renderPeriods(); renderCards(); };
 $("from").onchange = $("to").onchange = renderCards;
 $("period").onclick = (e) => {
   const p = e.target.dataset.p; if (!p) return;

@@ -1,6 +1,9 @@
 """Fetch every API in apis.json and save daily rows to data/<api_id>.json."""
 import json
+import math
 import os
+import sys
+import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -11,6 +14,20 @@ ROOT = Path(__file__).parent
 DATA = ROOT / "data"
 FIRST_RUN_DAYS = 365
 REFETCH_DAYS = 14
+OBSERVATIONS_URL = ("https://gateway.api.bot.or.th/observations/"
+                    "?series_code={codes}&start_period=2010-01-01&end_period={end}")
+
+
+def statistics_apis():
+    """One API entry per frequency for the series chosen in series.json."""
+    path = ROOT / "series.json"
+    chosen = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    by_freq = {}
+    for s in chosen:
+        by_freq.setdefault(s["frequency"], []).append(s["code"])
+    return [{"api_id": f"stat_{freq.lower()}", "name": f"{freq} statistics", "topic": "Statistics",
+             "api_type": freq, "frequency": freq, "key_env": "BOT_KEY_4", "layout": "observations",
+             "url": OBSERVATIONS_URL, "codes": codes} for freq, codes in by_freq.items()]
 
 
 def find_records(payload):
@@ -29,9 +46,10 @@ def find_records(payload):
 
 def as_number(value):
     try:
-        return float(str(value).replace(",", ""))
+        number = float(str(value).replace(",", ""))
     except ValueError:
         return None
+    return number if math.isfinite(number) else None
 
 
 def to_rows(records):
@@ -43,7 +61,7 @@ def to_rows(records):
         day = str(rec[date_key])[:10]
         labels = [v.strip() for k, v in rec.items()
                   if k != date_key and isinstance(v, str) and v.strip() and as_number(v) is None and len(v) <= 20]
-        prefix = " ".join(list(dict.fromkeys(labels))[:2])
+        prefix = labels[0] if labels else ""
         for k, v in rec.items():
             num = as_number(v) if k != date_key else None
             if num is not None:
@@ -55,7 +73,9 @@ def to_auction_rows(api, records):
     """One row per record (e.g. one bond auction), keeping only the configured columns."""
     rows = []
     for rec in records:
-        row = {"date": rec[api["date_field"]][:10], "id": rec[api["id_field"]]}
+        if not rec.get(api["date_field"]):
+            continue
+        row = {"date": rec[api["date_field"]][:10], "id": rec.get(api["id_field"], "")}
         for field in api["columns"]:
             value = rec.get(field, "")
             row[field] = as_number(value) if as_number(value) is not None else value
@@ -73,13 +93,16 @@ def period_to_date(period):
     return (period + "-01")[:10]
 
 
-def to_observation_rows(payload):
-    """Statistics API: series[] each holding observations[{period_start, value}]."""
+def to_observation_rows(payload, names):
+    """Statistics API: series[] each holding observations[{period_start, value}].
+    names maps code -> label and keeps labels unique when BOT reuses a name."""
     rows = []
     for series in payload["result"]["series"]:
-        name = series["series_name_eng"]
+        code, name = series["series_code"], series["series_name_eng"].strip()
+        if names.setdefault(name, code) != code:
+            name = f"{name} ({code})"
         for obs in series["observations"]:
-            value = as_number(obs["value"]) if obs["value"] else None
+            value = as_number(obs["value"]) if obs["value"] not in (None, "") else None
             if value is not None:
                 rows.append({"date": period_to_date(obs["period_start"]), "series": name, "value": value})
     return rows
@@ -93,17 +116,26 @@ def fetch_api(api, start, end):
     """Ask per year for yearly APIs; otherwise in 31-day windows, BOT's limit per request."""
     records = []
     if api.get("layout") == "observations":
-        req = urllib.request.Request(api["url"].format(end=end), headers={
-            "Authorization": os.environ[api["key_env"]], "Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            return to_observation_rows(json.load(resp))
+        rows, names = [], {}
+        for i in range(0, len(api["codes"]), 10):
+            url = OBSERVATIONS_URL.format(codes=",".join(api["codes"][i:i + 10]), end=end)
+            req = urllib.request.Request(url, headers={
+                "Authorization": os.environ[api["key_env"]], "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                rows += to_observation_rows(json.load(resp), names)
+        return rows
     if "{year}" in api["url"]:
         for year in range(start.year, end.year + 2):
             req = urllib.request.Request(api["url"].format(year=year), headers={
                 "Authorization": os.environ[api["key_env"]], "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                body = resp.read()
-            if body:  # 204 with no body means that year is not published yet
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    body = resp.read()
+            except urllib.error.HTTPError as exc:
+                if exc.code != 404:
+                    raise
+                body = b""
+            if body:  # 204 or 404 means that year is not published yet
                 records += find_records(json.loads(body))
         start = end + timedelta(days=1)
     while start <= end:
@@ -129,7 +161,12 @@ def merge(path, new_rows):
 def main():
     load_env()
     DATA.mkdir(exist_ok=True)
-    apis = json.loads((ROOT / "apis.json").read_text(encoding="utf-8"))
+    apis = json.loads((ROOT / "apis.json").read_text(encoding="utf-8")) + statistics_apis()
+    # Drop statistics files for frequencies no longer chosen in series.json.
+    wanted = {a["api_id"] for a in apis}
+    for old in DATA.glob("stat_*.json"):
+        if old.stem not in wanted:
+            old.unlink()
     today = date.today()
     log = []
     for api in apis:
@@ -143,7 +180,10 @@ def main():
             days = REFETCH_DAYS if path.exists() else FIRST_RUN_DAYS
             try:
                 new_rows = fetch_api(api, today - timedelta(days=days), today)
-                rows = merge(path, new_rows)
+                # Statistics are refetched in full, so replace them; others merge new days in.
+                rows = new_rows if api.get("layout") == "observations" else merge(path, new_rows)
+                if not new_rows:
+                    print(f"warning: {api['api_id']} returned no rows")
                 path.write_text(json.dumps({"api_id": api["api_id"], "rows": rows}), encoding="utf-8")
                 entry.update(status="ok", rows_saved=len(new_rows))
             except Exception as exc:
@@ -153,11 +193,15 @@ def main():
 
     index = {
         "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "apis": [{k: v for k, v in a.items() if k not in ("url", "key_env")} for a in apis
+        "apis": [{k: v for k, v in a.items() if k not in ("url", "key_env", "codes")} for a in apis
                  if (DATA / f"{a['api_id']}.json").exists()],
         "last_run": log,
+        "has_catalog": (DATA / "catalog.json").exists(),
     }
     (DATA / "index.json").write_text(json.dumps(index, indent=1), encoding="utf-8")
+    failed = [e["api_id"] for e in log if e["status"] == "failed"]
+    if failed:
+        sys.exit(f"failed: {', '.join(failed)}")
 
 
 if __name__ == "__main__":

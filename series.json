@@ -1,0 +1,32 @@
+[
+ {
+  "code": "EIMACROY00227",
+  "frequency": "Annual",
+  "name": "Headline Consumer Price Index (2015=100)"
+ },
+ {
+  "code": "EIMACROY00228",
+  "frequency": "Annual",
+  "name": "Headline Consumer Price Index (2015=100) (% YOY)"
+ },
+ {
+  "code": "EIMACROY00229",
+  "frequency": "Annual",
+  "name": "Core Consumer Price Index (2015=100)"
+ },
+ {
+  "code": "EIMACROY00230",
+  "frequency": "Annual",
+  "name": "Core Consumer Price Index (2015=100) (% YOY)"
+ },
+ {
+  "code": "EIMACROY00218",
+  "frequency": "Annual",
+  "name": "GDP Chain volume measures"
+ },
+ {
+  "code": "EIMACROY00219",
+  "frequency": "Annual",
+  "name": "GDP Chain volume measures (% YOY)"
+ }
+]

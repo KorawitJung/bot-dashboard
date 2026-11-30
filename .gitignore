@@ -3,3 +3,4 @@ secrets/*
 !secrets/.env.example
 !secrets/README.md
 __pycache__/
+data/.catalog-progress.json

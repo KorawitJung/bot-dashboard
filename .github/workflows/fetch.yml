@@ -8,15 +8,24 @@ on:
 permissions:
   contents: write
 
+# One run at a time: a second run waits instead of racing the first one's push.
+concurrency:
+  group: fetch-bot-data
+  cancel-in-progress: false
+
 jobs:
   fetch:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python fetch.py
+      - name: Fetch all APIs
+        id: fetch
+        continue-on-error: true   # still commit what did arrive
+        run: python fetch.py
         env:
           BOT_KEY_1: ${{ secrets.BOT_KEY_1 }}
           BOT_KEY_2: ${{ secrets.BOT_KEY_2 }}
@@ -24,10 +33,23 @@ jobs:
           BOT_KEY_4: ${{ secrets.BOT_KEY_4 }}
           BOT_KEY_5: ${{ secrets.BOT_KEY_5 }}
           BOT_KEY_6: ${{ secrets.BOT_KEY_6 }}
+      - name: Refresh statistics catalog (Mondays, or when run by hand)
+        continue-on-error: true   # a rate-limited catalog must not lose the day's data
+        run: |
+          if [ "$EVENT" = workflow_dispatch ] || [ "$(date -u +%u)" = 1 ]; then python catalog.py; fi
+        env:
+          EVENT: ${{ github.event_name }}
+          BOT_KEY_4: ${{ secrets.BOT_KEY_4 }}
       - name: Commit new data
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data
           git diff --cached --quiet || git commit -m "Update BOT data $(date -u +%F)"
+          git pull --rebase
           git push
+      - name: Fail the run if any API failed
+        if: steps.fetch.outcome == 'failure'
+        run: |
+          echo "Some APIs failed; see the Fetch all APIs step and data/index.json"
+          exit 1
