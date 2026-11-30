@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-30T09:47:48+00:00",
+ "updated": "2026-11-30T09:51:06+00:00",
  "apis": [
   {
    "api_id": "fx_daily_avg",
@@ -76,31 +76,31 @@
    "api_id": "fx_daily_avg",
    "status": "failed",
    "rows_saved": 0,
-   "error": "HTTP Error 403: Forbidden"
+   "error": "HTTP 403: { \"error\": \"Access to this API has been disallowed\" }"
   },
   {
    "api_id": "ir_interbank",
    "status": "failed",
    "rows_saved": 0,
-   "error": "HTTP Error 403: Forbidden"
+   "error": "HTTP 403: { \"error\": \"Access to this API has been disallowed\" }"
   },
   {
    "api_id": "bond_auction",
    "status": "failed",
    "rows_saved": 0,
-   "error": "HTTP Error 403: Forbidden"
+   "error": "HTTP 403: { \"error\": \"Access to this API has been disallowed\" }"
   },
   {
    "api_id": "fi_holidays",
    "status": "failed",
    "rows_saved": 0,
-   "error": "HTTP Error 403: Forbidden"
+   "error": "HTTP 403: { \"error\": \"Access to this API has been disallowed\" }"
   },
   {
    "api_id": "stat_annual",
    "status": "failed",
    "rows_saved": 0,
-   "error": "HTTP Error 403: Forbidden"
+   "error": "HTTP 403: { \"error\": \"Access to this API has been disallowed\" }"
   }
  ],
  "has_catalog": false
