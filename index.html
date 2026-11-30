@@ -112,6 +112,15 @@ function recordTable(api, rows, period, from, to) {
   if (period === "Day") {
     return { header: ["Date", ...Object.values(api.columns)], table: inRange.map((r) => [r.date, ...cols.map((c) => r[c])]) };
   }
+  if (!api.summary) {
+    const groups = new Map(), first = cols.find((c) => typeof inRange[0]?.[c] === "string" && c !== cols[0]) ?? cols[0];
+    for (const r of inRange) {
+      const key = periodKey(r.date, period);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r[first]);
+    }
+    return { header: [period, "Count", api.columns[first]], table: [...groups].map(([k, names]) => [k, names.length, names.join(", ")]) };
+  }
   const s = api.summary, label = (c) => api.columns[c];
   const sumCols = s.sum, wCols = Object.keys(s.weighted_avg), avgCols = s.avg;
   const header = [period, label(api.group_by), "Auctions", ...sumCols.map(label), ...wCols.map((c) => label(c) + " (weighted)"), ...avgCols.map(label)];

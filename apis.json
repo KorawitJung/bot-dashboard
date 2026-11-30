@@ -51,5 +51,21 @@
     "bid_coverage_ratio"
    ]
   }
+ },
+ {
+  "api_id": "fi_holidays",
+  "name": "Financial institutions' holidays",
+  "topic": "Holidays",
+  "api_type": "Holiday",
+  "key_env": "BOT_KEY_6",
+  "url": "https://gateway.api.bot.or.th/financial-institutions-holidays/?year={year}",
+  "layout": "records",
+  "date_field": "Date",
+  "id_field": "Date",
+  "columns": {
+   "HolidayWeekDay": "Weekday",
+   "HolidayDescription": "Holiday",
+   "HolidayDescriptionThai": "วันหยุด"
+  }
  }
 ]

@@ -68,8 +68,17 @@ def row_key(row):
 
 
 def fetch_api(api, start, end):
-    """BOT allows at most 31 days per request, so ask in 31-day windows."""
+    """Ask per year for yearly APIs; otherwise in 31-day windows, BOT's limit per request."""
     records = []
+    if "{year}" in api["url"]:
+        for year in range(start.year, end.year + 2):
+            req = urllib.request.Request(api["url"].format(year=year), headers={
+                "Authorization": os.environ[api["key_env"]], "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                body = resp.read()
+            if body:  # 204 with no body means that year is not published yet
+                records += find_records(json.loads(body))
+        start = end + timedelta(days=1)
     while start <= end:
         stop = min(start + timedelta(days=30), end)
         url = api["url"].format(start=start, end=stop)
