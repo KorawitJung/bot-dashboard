@@ -63,6 +63,28 @@ def to_auction_rows(api, records):
     return rows
 
 
+def period_to_date(period):
+    """BOT periods look like 2024, 2026-Q2, 2026-10 or 2026-10-31."""
+    if len(period) == 4:
+        return f"{period}-01-01"
+    if "-Q" in period:
+        year, q = period.split("-Q")
+        return f"{year}-{(int(q) - 1) * 3 + 1:02d}-01"
+    return (period + "-01")[:10]
+
+
+def to_observation_rows(payload):
+    """Statistics API: series[] each holding observations[{period_start, value}]."""
+    rows = []
+    for series in payload["result"]["series"]:
+        name = series["series_name_eng"]
+        for obs in series["observations"]:
+            value = as_number(obs["value"]) if obs["value"] else None
+            if value is not None:
+                rows.append({"date": period_to_date(obs["period_start"]), "series": name, "value": value})
+    return rows
+
+
 def row_key(row):
     return row["date"], row.get("series") or row.get("id")
 
@@ -70,6 +92,11 @@ def row_key(row):
 def fetch_api(api, start, end):
     """Ask per year for yearly APIs; otherwise in 31-day windows, BOT's limit per request."""
     records = []
+    if api.get("layout") == "observations":
+        req = urllib.request.Request(api["url"].format(end=end), headers={
+            "Authorization": os.environ[api["key_env"]], "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return to_observation_rows(json.load(resp))
     if "{year}" in api["url"]:
         for year in range(start.year, end.year + 2):
             req = urllib.request.Request(api["url"].format(year=year), headers={
