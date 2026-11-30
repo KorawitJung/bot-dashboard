@@ -41,9 +41,9 @@ def to_rows(records):
         if not date_key:
             continue
         day = str(rec[date_key])[:10]
-        labels = [str(v) for k, v in rec.items()
-                  if k != date_key and isinstance(v, str) and as_number(v) is None and len(v) <= 20]
-        prefix = " ".join(labels[:2])
+        labels = [v.strip() for k, v in rec.items()
+                  if k != date_key and isinstance(v, str) and v.strip() and as_number(v) is None and len(v) <= 20]
+        prefix = " ".join(list(dict.fromkeys(labels))[:2])
         for k, v in rec.items():
             num = as_number(v) if k != date_key else None
             if num is not None:
