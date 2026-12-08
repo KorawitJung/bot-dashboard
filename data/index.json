@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-07T10:58:26+00:00",
+ "updated": "2026-12-08T12:49:50+00:00",
  "apis": [
   {
    "api_id": "fx_daily_avg",
@@ -81,13 +81,13 @@
   {
    "api_id": "ir_interbank",
    "status": "ok",
-   "rows_saved": 146,
+   "rows_saved": 142,
    "error": ""
   },
   {
    "api_id": "bond_auction",
    "status": "ok",
-   "rows_saved": 9,
+   "rows_saved": 11,
    "error": ""
   },
   {
