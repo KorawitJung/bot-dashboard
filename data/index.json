@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-24T08:18:21+00:00",
+ "updated": "2026-12-25T08:34:35+00:00",
  "apis": [
   {
    "api_id": "fx_daily_avg",
@@ -75,13 +75,13 @@
   {
    "api_id": "fx_daily_avg",
    "status": "ok",
-   "rows_saved": 608,
+   "rows_saved": 684,
    "error": ""
   },
   {
    "api_id": "ir_interbank",
    "status": "ok",
-   "rows_saved": 100,
+   "rows_saved": 112,
    "error": ""
   },
   {
@@ -92,9 +92,9 @@
   },
   {
    "api_id": "fi_holidays",
-   "status": "failed",
-   "rows_saved": 0,
-   "error": "HTTP 500: { \"error\": \"There was a problem proxying the request\" }"
+   "status": "ok",
+   "rows_saved": 39,
+   "error": ""
   },
   {
    "api_id": "stat_annual",
