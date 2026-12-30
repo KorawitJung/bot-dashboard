@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-29T09:05:53+00:00",
+ "updated": "2026-12-30T08:58:48+00:00",
  "apis": [
   {
    "api_id": "fx_daily_avg",
@@ -81,7 +81,7 @@
   {
    "api_id": "ir_interbank",
    "status": "ok",
-   "rows_saved": 120,
+   "rows_saved": 124,
    "error": ""
   },
   {
