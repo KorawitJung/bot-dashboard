@@ -311,10 +311,12 @@ $("period").onclick = (e) => {
   render();
 };
 
-// "Deposit rates Monthly 30_12_26.png", dated by the visitor's own clock.
+// "Deposit rates Monthly 2025-02 to 2026-10 30_12_26.png": the range shown, then the download date by the visitor's own clock.
 function fileName(title, extension) {
+  const { all, first, last } = timeline(), key = (i) => all[i][0].slice(0, 7);
+  const span = first === last ? key(first) : `${key(first)} to ${key(last)}`;
   const d = new Date(), two = (n) => String(n).padStart(2, "0");
-  return `${title} ${periodName()} ${two(d.getDate())}_${two(d.getMonth() + 1)}_${two(d.getFullYear() % 100)}.${extension}`;
+  return `${title} ${periodName()} ${span} ${two(d.getDate())}_${two(d.getMonth() + 1)}_${two(d.getFullYear() % 100)}.${extension}`;
 }
 
 // Moving one end past the other takes the other along.
