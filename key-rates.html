@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Key Interest Rates · Bank of Thailand Data Dashboard</title>
+<title>FM_RT_001_S4 Interest Rates in Financial Market</title>
 <style>
   :root { --bg: #f6f7fb; --card: #fff; --ink: #1d2433; --muted: #6b7385; --line: #e4e7ef; --accent: #2563eb; }
   * { box-sizing: border-box; }
@@ -29,6 +29,21 @@
   tbody th { background: #fff; font-weight: 400; white-space: normal; min-width: 150px; }
   tbody tr:hover > * { background: #f7f9ff; }
   .na { color: var(--muted); }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 18px; margin-bottom: 18px; }
+  .chart { position: relative; padding: 14px 16px; overflow: visible; }
+  .chart h2 { margin: 0; font-size: 15px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; font-size: 12px; color: var(--muted); }
+  .key { display: inline-block; width: 14px; height: 2px; margin-right: 6px; vertical-align: middle; background: var(--s); }
+  .chart svg { display: block; width: 100%; height: 240px; }
+  .chart svg text { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .chart svg .end { fill: var(--ink); font-weight: 600; }
+  .grid { stroke: var(--line); }
+  .cross { stroke: var(--muted); }
+  .line { fill: none; stroke: var(--s); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .dot { fill: var(--s); stroke: var(--card); stroke-width: 2; }
+  .tip { position: absolute; top: 60px; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+         padding: 8px 10px; font-size: 12px; color: var(--muted); white-space: nowrap; box-shadow: 0 4px 12px rgb(0 0 0 / .12); }
+  .tip b { color: var(--ink); font-variant-numeric: tabular-nums; }
   .note { color: var(--muted); font-size: 12px; margin: 12px 0 0; }
   .empty { padding: 40px; text-align: center; color: var(--muted); }
 </style>
@@ -36,7 +51,7 @@
 <body>
 <header>
   <a href="./">← All data</a>
-  <h1>Key Interest Rates</h1>
+  <h1>FM_RT_001_S4 Interest Rates in Financial Market</h1>
   <div class="sub" id="updated">Loading…</div>
 </header>
 <section class="controls">
@@ -47,6 +62,7 @@
   <button class="btn" id="dl" disabled>⬇ Download this view (.xlsx)</button>
 </section>
 <main>
+  <div class="charts" id="charts"></div>
   <div class="card" id="card"></div>
   <p class="note">Percent per annum. <span id="rule"></span> n.a. = not published yet.
     Source: Bank of Thailand, <a href="https://app.bot.or.th/BTWS_STAT/statistics/BOTWEBSTAT.aspx?reportID=1033&language=ENG">FM_RT_001_S4 Interest Rates in Financial Market</a>.</p>
@@ -62,6 +78,14 @@ const RATES = {
   "Savings deposits : Max": "Commercial banks Deposit rates : Savings deposits ; Max",
   "Time deposits : Weighted Average": "Commercial banks Deposit rates : Time deposits ; Weighted Average",
 };
+// Two charts because MLR sits far above the others; on one axis every line would look flat.
+// Each axis starts at the step below its lowest value.
+const CHARTS = [
+  { title: "Policy rate and deposit rates", step: 0.5, series: {
+    "Policy Rate": "#257de0", "Savings deposits : Min": "#f47230",
+    "Savings deposits : Max": "#00b894", "Time deposits : Weighted Average": "#f2a600" } },
+  { title: "Minimum lending rate (MLR)", step: 1, series: { "MLR : Min": "#008a17", "MLR : Max": "#6a4ce2" } },
+];
 const RULES = {
   Month: "",
   Quarter: "BOT publishes these as end-of-period rates, so a quarter shows its last month, not an average.",
@@ -110,13 +134,68 @@ function render() {
     <thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead>
     <tbody>${body.map(([label, ...values]) => `<tr><th scope="row">${label}</th>${values.map(cell).join("")}</tr>`).join("")}</tbody>
   </table></div>`;
+  $("charts").replaceChildren(...CHARTS.map(() => Object.assign(document.createElement("section"), { className: "card chart" })));
+  CHARTS.forEach((chart, i) => drawChart($("charts").children[i], chart, head.slice(1), new Map(body.map(([name, ...v]) => [name, v]))));
 }
+
+// The table runs newest to oldest; a chart reads oldest to newest, so it reverses the periods.
+function drawChart(box, { title, step, series }, periods, values) {
+  const labels = periods.toReversed();
+  const lines = Object.entries(series).map(([name, color]) => ({ name, color, v: values.get(name).toReversed() }));
+  const all = lines.flatMap((l) => l.v).filter((v) => v != null);
+  const lo = Math.floor(Math.min(...all) / step) * step, hi = Math.ceil(Math.max(...all) / step) * step;
+  box.innerHTML = `<h2>${title}</h2><div class="legend">${lines.map((l) =>
+    `<span><i class="key" style="--s:${l.color}"></i>${l.name}</span>`).join("")}</div>`;
+  const W = box.clientWidth - 32, H = 240, L = 34, R = 40, T = 10, B = 24;
+  const x = (i) => L + (i * (W - L - R)) / Math.max(1, labels.length - 1);
+  const y = (v) => T + ((hi - v) * (H - T - B)) / (hi - lo || 1);
+  const ticks = Array.from({ length: Math.round((hi - lo) / step) + 1 }, (_, i) => lo + i * step);
+  const every = Math.ceil(labels.length / Math.max(2, Math.floor((W - L - R) / 64)));
+  const path = (v) => v.map((n, i) => (n == null ? "" : `${i && v[i - 1] != null ? "L" : "M"}${x(i)},${y(n)}`)).join("");
+  const last = (v) => v.findLastIndex((n) => n != null);
+  box.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${title}, percent per annum. The table below has every value.">
+    ${ticks.map((t) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${t.toFixed(1)}</text>`).join("")}
+    ${labels.map((p, i) => ((labels.length - 1 - i) % every ? "" : `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${p.split(" ")[0]}</text>`)).join("")}
+    <line class="cross" y1="${T}" y2="${H - B}" visibility="hidden"/>
+    ${lines.map((l) => { const i = last(l.v); return `<g style="--s:${l.color}"><path class="line" d="${path(l.v)}"/>
+      <circle class="dot" r="5" cx="${x(i)}" cy="${y(l.v[i])}"/><text class="end" x="${x(i) + 9}" y="${y(l.v[i]) + 4}">${l.v[i].toFixed(2)}</text></g>`; }).join("")}
+  </svg><div class="tip" hidden></div>`);
+
+  const svg = box.querySelector("svg"), cross = box.querySelector(".cross"), tip = box.querySelector(".tip");
+  let at = labels.length - 1;
+  const show = (i) => {
+    at = Math.min(labels.length - 1, Math.max(0, i));
+    cross.setAttribute("x1", x(at)); cross.setAttribute("x2", x(at)); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = `${labels[at]}${lines.map((l) => `<div><i class="key" style="--s:${l.color}"></i><b>${l.v[at]?.toFixed(2) ?? "n.a."}</b> ${l.name}</div>`).join("")}`;
+    tip.hidden = false;
+    const px = 16 + x(at), w = tip.offsetWidth;
+    tip.style.left = Math.max(4, px + 12 + w > box.clientWidth ? px - 12 - w : px + 12) + "px";
+  };
+  const hide = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
+  svg.onpointermove = svg.onpointerdown = (e) => show(Math.round(((e.clientX - svg.getBoundingClientRect().left - L) / (W - L - R)) * (labels.length - 1)));
+  svg.onpointerleave = svg.onblur = hide;
+  svg.onfocus = () => show(at);
+  svg.onkeydown = (e) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (move) { e.preventDefault(); show(at + move); }
+  };
+}
+
+// Redraw at the new width, so chart text keeps its size.
+let width = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== width && months.length) { width = innerWidth; render(); } });
 
 $("period").onclick = (e) => {
   if (!e.target.dataset.p) return;
   period = e.target.dataset.p;
   render();
 };
+
+// "FM_RT_001_S4 Interest Rates in Financial Market 30_12_26.xlsx", dated by the visitor's own clock.
+function fileName() {
+  const d = new Date(), two = (n) => String(n).padStart(2, "0");
+  return `${document.title} ${two(d.getDate())}_${two(d.getMonth() + 1)}_${two(d.getFullYear() % 100)}.xlsx`;
+}
 
 // SheetJS loads only when a download is clicked.
 function loadXlsx() {
@@ -139,7 +218,7 @@ $("dl").onclick = async () => {
     ws["!cols"] = head.map((h, i) => ({ wch: i ? Math.max(10, h.length + 2) : 34 }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, period === "Month" ? "Monthly" : "Quarterly");
-    XLSX.writeFile(wb, `BOT_Key-Interest-Rates_${period}.xlsx`);
+    XLSX.writeFile(wb, fileName());
   } catch (e) {
     alert("Download failed: " + e.message);
   } finally {
