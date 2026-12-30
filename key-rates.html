@@ -29,6 +29,22 @@
   tbody th { background: #fff; font-weight: 400; white-space: normal; min-width: 150px; }
   tbody tr:hover > * { background: #f7f9ff; }
   .na { color: var(--muted); }
+  .range { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 12px 16px; margin-bottom: 18px; }
+  .range[hidden] { display: none; }
+  .range label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .range select { font: inherit; font-size: 14px; color: var(--ink); padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .slider { position: relative; flex: 1 1 240px; height: 28px; }
+  .slider::before, .slider i { content: ""; position: absolute; top: 12px; height: 4px; border-radius: 2px; }
+  .slider::before { left: 0; right: 0; background: var(--line); }
+  .slider i { background: var(--accent); }
+  /* Two sliders share one track, so only their handles take the pointer. */
+  .slider input { position: absolute; inset: 0; width: 100%; height: 28px; margin: 0; background: none; appearance: none; pointer-events: none; }
+  .slider input::-webkit-slider-runnable-track { background: none; }
+  .slider input::-moz-range-track { background: none; }
+  .slider input::-webkit-slider-thumb { appearance: none; pointer-events: auto; width: 20px; height: 20px; border-radius: 50%; border: 3px solid #fff; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); cursor: grab; }
+  .slider input::-moz-range-thumb { box-sizing: border-box; pointer-events: auto; width: 20px; height: 20px; border-radius: 50%; border: 3px solid #fff; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); cursor: grab; }
+  @media (max-width: 640px) { .slider { order: 1; flex-basis: 100%; } }
+  .slider input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); outline-offset: 2px; }
   .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 18px; margin-bottom: 18px; }
   .chart { position: relative; padding: 14px 16px; overflow: visible; }
   .chart h2 { margin: 0; font-size: 15px; }
@@ -58,6 +74,16 @@
   <button class="btn" id="dl" disabled>⬇ Download this view (.xlsx)</button>
 </section>
 <main>
+  <div class="card range" id="range" hidden>
+    <span class="seg" id="presets" role="group" aria-label="Quick range">
+      <button data-m="6">6M</button><button data-m="12">1Y</button><button data-m="24">2Y</button><button data-m="0">All</button>
+    </span>
+    <label>From <select id="from"></select></label>
+    <div class="slider"><i id="span"></i>
+      <input type="range" id="fromSlide" min="0" aria-label="From"><input type="range" id="toSlide" min="0" aria-label="To">
+    </div>
+    <label>To <select id="to"></select></label>
+  </div>
   <div class="charts" id="charts"></div>
   <div class="card" id="card"></div>
   <p class="note">Percent per annum. <span id="rule"></span> n.a. = not published yet.
@@ -96,6 +122,7 @@ const RULES = {
 const $ = (id) => document.getElementById(id);
 let months = [];   // [["2026-11", 1, 6.3, ...], ...], newest first; null = not published
 let period = "Month";
+let range = { from: "", to: "" };   // chosen months, "YYYY-MM"; kept when switching between months and quarters
 const periodName = () => (period === "Month" ? "Monthly" : "Quarterly");
 
 function toMonths(rows) {
@@ -110,19 +137,66 @@ function toMonths(rows) {
   return [...byMonth].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([month, values]) => [month, ...values]);
 }
 
+const quarterOf = (month) => `${month.slice(0, 4)}-Q${Math.ceil(month.slice(5) / 3)}`;
+
 // Newest first, so the first month seen in a quarter is its last one.
 function toQuarters(months) {
   const quarters = new Map();
   for (const [month, ...values] of months) {
-    const m = +month.slice(5), key = `${month.slice(0, 4)}-Q${Math.ceil(m / 3)}`;
-    if (!quarters.has(key)) quarters.set(key, [m % 3 ? `${key} (to ${month})` : key, ...values]);
+    const key = quarterOf(month);
+    if (!quarters.has(key)) quarters.set(key, [month.slice(5) % 3 ? `${key} (to ${month})` : key, ...values]);
   }
   return [...quarters.values()];
 }
 
-// One row per rate, one column per period, oldest to newest.
+// Every period of the current view, oldest to newest, and which of them the chosen range covers.
+// A label starts with its key ("2026-11" or "2026-Q4"), and keys sort in time order.
+function timeline() {
+  const all = (period === "Month" ? months : toQuarters(months)).toReversed();
+  const key = period === "Month" ? (m) => m : quarterOf;
+  return {
+    all,
+    first: all.findIndex(([label]) => label.slice(0, 7) >= key(range.from)),
+    last: all.findLastIndex(([label]) => label.slice(0, 7) <= key(range.to)),
+  };
+}
+
+function setRange(first, last) {
+  const { all } = timeline();
+  const month = (i, inQuarter) => {
+    const key = all[i][0].slice(0, 7);
+    return period === "Month" ? key : `${key.slice(0, 4)}-${String((key[6] - 1) * 3 + inQuarter).padStart(2, "0")}`;
+  };
+  range = { from: month(first, 1), to: month(last, 3) };
+  render();
+}
+
+// 6 months is 6 columns by month and 2 by quarter; 0 means everything.
+const presetStart = (all, m) => (m ? Math.max(0, all.length - m / (period === "Month" ? 1 : 3)) : 0);
+
+function renderRange() {
+  const { all, first, last } = timeline(), end = all.length - 1;
+  const options = all.map(([label], i) => `<option value="${i}">${tickLabel(label).replace(" ", " 20")}</option>`).join("");
+  for (const [id, at] of [["from", first], ["to", last]]) {
+    $(id).innerHTML = options;
+    $(id).value = at;
+    $(id + "Slide").max = end;
+    $(id + "Slide").value = at;
+    $(id + "Slide").setAttribute("aria-valuetext", all[at][0]);
+  }
+  // A handle's centre stops 10px short of each end of the track.
+  const at = (i) => `calc(10px + (100% - 20px) * ${i / end})`;
+  $("span").style.left = at(first);
+  $("span").style.right = `calc(10px + (100% - 20px) * ${1 - last / end})`;
+  for (const b of $("presets").children)
+    b.setAttribute("aria-pressed", last === end && first === presetStart(all, +b.dataset.m));
+  $("range").hidden = false;
+}
+
+// One row per rate, one column per period in range, oldest to newest.
 function view() {
-  const periods = (period === "Month" ? months : toQuarters(months)).toReversed();
+  const { all, first, last } = timeline();
+  const periods = all.slice(first, last + 1);
   return {
     head: ["Rate", ...periods.map(([label]) => label)],
     body: Object.keys(RATES).map((name, i) => [name, ...periods.map((p) => p[i + 1])]),
@@ -132,6 +206,7 @@ function view() {
 function render() {
   for (const b of $("period").children) b.setAttribute("aria-pressed", b.dataset.p === period);
   $("rule").textContent = RULES[period];
+  renderRange();
   const cell = (v) => (v == null ? '<td class="na">n.a.</td>' : `<td>${v.toFixed(2)}</td>`);
   const { head, body } = view();
   $("card").innerHTML = `<div class="scroll" tabindex="0"><table>
@@ -163,7 +238,7 @@ function buildChart({ title, lo, hi, decimals, series }, labels, values, W) {
     ${ticks.map((t) => `<line class="grid" stroke="${t ? "#ccc" : "#333"}" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${t.toFixed(decimals)}%</text>`).join("")}
     ${labels.map((p, i) => ((labels.length - 1 - i) % every ? "" : `<text transform="translate(${x(i) + 4} ${H - B + 8}) rotate(-90)" text-anchor="end">${tickLabel(p)}</text>`)).join("")}
     <line class="cross" stroke="#6b7385" y1="${T}" y2="${H - B}" visibility="hidden"/>
-    ${lines.map((l) => `<path class="line" fill="none" stroke="${l.color}" stroke-width="2" d="${path(l.v)}"/>`).join("")}
+    ${lines.map((l) => `<path class="line" fill="none" stroke="${l.color}" stroke-width="2" d="${path(l.v)}"/>${labels.length === 1 && l.v[0] != null ? `<circle r="4" cx="${x(0)}" cy="${y(l.v[0])}" fill="${l.color}"/>` : ""}`).join("")}
   </svg>`;
   return { markup, lines, x, indexAt: (px) => Math.round(((px - L) / (W - L - R)) * (labels.length - 1)) };
 }
@@ -242,6 +317,15 @@ function fileName(title, extension) {
   return `${title} ${periodName()} ${two(d.getDate())}_${two(d.getMonth() + 1)}_${two(d.getFullYear() % 100)}.${extension}`;
 }
 
+// Moving one end past the other takes the other along.
+for (const id of ["from", "fromSlide"]) $(id).oninput = (e) => setRange(+e.target.value, Math.max(+e.target.value, timeline().last));
+for (const id of ["to", "toSlide"]) $(id).oninput = (e) => setRange(Math.min(+e.target.value, timeline().first), +e.target.value);
+$("presets").onclick = (e) => {
+  if (!e.target.dataset.m) return;
+  const { all } = timeline();
+  setRange(presetStart(all, +e.target.dataset.m), all.length - 1);
+};
+
 // SheetJS loads only when a download is clicked.
 function loadXlsx() {
   return window.XLSX ? Promise.resolve() : new Promise((ok, fail) => {
@@ -284,6 +368,7 @@ $("dl").onclick = async () => {
     return;
   }
   $("updated").textContent = `${months.at(-1)[0]} to ${months[0][0]} · checked daily at 09:00 Bangkok time`;
+  range = { from: months.at(-1)[0], to: months[0][0] };
   $("dl").disabled = false;
   render();
 })();
