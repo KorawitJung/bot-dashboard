@@ -96,6 +96,7 @@ const RULES = {
 const $ = (id) => document.getElementById(id);
 let months = [];   // [["2026-11", 1, 6.3, ...], ...], newest first; null = not published
 let period = "Month";
+const periodName = () => (period === "Month" ? "Monthly" : "Quarterly");
 
 function toMonths(rows) {
   const names = Object.values(RATES), byMonth = new Map();
@@ -195,6 +196,7 @@ function drawChart(box, chart, labels, values) {
 
 // Title, chart and legend on one white picture. The size is fixed, so a phone saves the same picture as a desktop.
 async function savePng(chart, labels, values) {
+  const name = fileName(chart.title, "png");   // before any wait, so it names the view that was clicked
   const W = 720, PAD = 20, HEAD = 46, FOOT = 40, SCALE = 3;
   const { markup, lines } = buildChart(chart, labels, values, W);
   const img = new Image();
@@ -219,7 +221,7 @@ async function savePng(chart, labels, values) {
   });
   const blob = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
   if (!blob) throw new Error("could not create the picture");
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: fileName(chart.title, "png") });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -234,10 +236,10 @@ $("period").onclick = (e) => {
   render();
 };
 
-// "Deposit rates 30_12_26.png", dated by the visitor's own clock.
+// "Deposit rates Monthly 30_12_26.png", dated by the visitor's own clock.
 function fileName(title, extension) {
   const d = new Date(), two = (n) => String(n).padStart(2, "0");
-  return `${title} ${two(d.getDate())}_${two(d.getMonth() + 1)}_${two(d.getFullYear() % 100)}.${extension}`;
+  return `${title} ${periodName()} ${two(d.getDate())}_${two(d.getMonth() + 1)}_${two(d.getFullYear() % 100)}.${extension}`;
 }
 
 // SheetJS loads only when a download is clicked.
@@ -260,7 +262,7 @@ $("dl").onclick = async () => {
     const ws = XLSX.utils.aoa_to_sheet([head, ...body]);
     ws["!cols"] = head.map((h, i) => ({ wch: i ? Math.max(10, h.length + 2) : 34 }));
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, period === "Month" ? "Monthly" : "Quarterly");
+    XLSX.utils.book_append_sheet(wb, ws, periodName());
     XLSX.writeFile(wb, fileName(document.title, "xlsx"));
   } catch (e) {
     alert("Download failed: " + e.message);
