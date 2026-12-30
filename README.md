@@ -140,4 +140,5 @@ To set a unit BOT does not give, add `"unit": "..."` to that API in `apis.json`,
 | `fetch.py` | Fetches every API into `data/` |
 | `catalog.py` | Builds `data/catalog.json` |
 | `index.html` | The dashboard |
+| `key-rates.html` | Policy rate, MLR, savings and time deposit rates, monthly or quarterly. A quarter shows its last month, because BOT publishes these as end-of-period rates |
 | `.github/workflows/fetch.yml` | The daily job |

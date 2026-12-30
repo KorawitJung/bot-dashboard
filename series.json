@@ -28,5 +28,35 @@
   "code": "EIMACROY00219",
   "frequency": "Annual",
   "name": "GDP Chain volume measures (% YOY)"
+ },
+ {
+  "code": "FMRTINTM00262",
+  "frequency": "Monthly",
+  "name": "Policy Rate"
+ },
+ {
+  "code": "FMRTINTM00323",
+  "frequency": "Monthly",
+  "name": "Commercial bank Loan rates : MLR (Minimum Lending Rate) ; Min"
+ },
+ {
+  "code": "FMRTINTM00324",
+  "frequency": "Monthly",
+  "name": "Commercial bank Loan rates : MLR (Minimum Lending Rate) ; Max"
+ },
+ {
+  "code": "FMRTINTM00335",
+  "frequency": "Monthly",
+  "name": "Commercial banks Deposit rates : Savings deposits ; Min"
+ },
+ {
+  "code": "FMRTINTM00336",
+  "frequency": "Monthly",
+  "name": "Commercial banks Deposit rates : Savings deposits ; Max"
+ },
+ {
+  "code": "FMRTINTM00347",
+  "frequency": "Monthly",
+  "name": "Commercial banks Deposit rates : Time deposits ; Weighted Average"
  }
 ]

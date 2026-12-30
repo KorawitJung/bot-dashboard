@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Key Interest Rates · Bank of Thailand Data Dashboard</title>
+<style>
+  :root { --bg: #f6f7fb; --card: #fff; --ink: #1d2433; --muted: #6b7385; --line: #e4e7ef; --accent: #2563eb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 20px 28px 0; }
+  h1 { margin: 6px 0 0; font-size: 22px; }
+  a { color: var(--accent); }
+  .sub { color: var(--muted); margin-top: 4px; }
+  .controls { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 16px 28px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; color: var(--ink); padding: 8px 16px; cursor: pointer; font: inherit; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .btn { border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; font: inherit; font-weight: 600; background: #15803d; color: #fff; }
+  .btn:disabled { opacity: .6; cursor: default; }
+  main { padding: 0 28px 28px; }
+  .card { background: var(--card); border-radius: 12px; box-shadow: 0 1px 2px rgb(0 0 0 / .06); overflow: hidden; }
+  .scroll { overflow: auto; max-height: 70vh; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 14px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  thead th { position: sticky; top: 0; background: #f0f2f8; z-index: 1; }
+  th:first-child { position: sticky; left: 0; text-align: left; }
+  thead th:first-child { z-index: 2; }
+  tbody th { background: #fff; font-weight: 400; white-space: normal; min-width: 150px; }
+  tbody tr:hover > * { background: #f7f9ff; }
+  .na { color: var(--muted); }
+  .note { color: var(--muted); font-size: 12px; margin: 12px 0 0; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <a href="./">← All data</a>
+  <h1>Key Interest Rates</h1>
+  <div class="sub" id="updated">Loading…</div>
+</header>
+<section class="controls">
+  <span class="seg" id="period" role="group" aria-label="Period">
+    <button data-p="Month" aria-pressed="true">Monthly</button>
+    <button data-p="Quarter" aria-pressed="false">Quarterly</button>
+  </span>
+  <button class="btn" id="dl" disabled>⬇ Download this view (.xlsx)</button>
+</section>
+<main>
+  <div class="card" id="card"></div>
+  <p class="note">Percent per annum. <span id="rule"></span> n.a. = not published yet.
+    Source: Bank of Thailand, <a href="https://app.bot.or.th/BTWS_STAT/statistics/BOTWEBSTAT.aspx?reportID=1033&language=ENG">FM_RT_001_S4 Interest Rates in Financial Market</a>.</p>
+</main>
+
+<script>
+// Row label -> series name in data/stat_monthly.json. The codes are in series.json.
+const RATES = {
+  "Policy Rate": "Policy Rate",
+  "MLR : Min": "Commercial bank Loan rates : MLR (Minimum Lending Rate) ; Min",
+  "MLR : Max": "Commercial bank Loan rates : MLR (Minimum Lending Rate) ; Max",
+  "Savings deposits : Min": "Commercial banks Deposit rates : Savings deposits ; Min",
+  "Savings deposits : Max": "Commercial banks Deposit rates : Savings deposits ; Max",
+  "Time deposits : Weighted Average": "Commercial banks Deposit rates : Time deposits ; Weighted Average",
+};
+const RULES = {
+  Month: "",
+  Quarter: "BOT publishes these as end-of-period rates, so a quarter shows its last month, not an average.",
+};
+const $ = (id) => document.getElementById(id);
+let months = [];   // [["2026-11", 1, 6.3, ...], ...], newest first; null = not published
+let period = "Month";
+
+function toMonths(rows) {
+  const names = Object.values(RATES), byMonth = new Map();
+  for (const r of rows) {
+    const i = names.indexOf(r.series);
+    if (i < 0) continue;
+    const month = r.date.slice(0, 7);
+    if (!byMonth.has(month)) byMonth.set(month, names.map(() => null));
+    byMonth.get(month)[i] = r.value;
+  }
+  return [...byMonth].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([month, values]) => [month, ...values]);
+}
+
+// Newest first, so the first month seen in a quarter is its last one.
+function toQuarters(months) {
+  const quarters = new Map();
+  for (const [month, ...values] of months) {
+    const m = +month.slice(5), key = `${month.slice(0, 4)}-Q${Math.ceil(m / 3)}`;
+    if (!quarters.has(key)) quarters.set(key, [m % 3 ? `${key} (to ${month})` : key, ...values]);
+  }
+  return [...quarters.values()];
+}
+
+// One row per rate, one column per period, newest first like BOT's own report.
+function view() {
+  const periods = period === "Month" ? months : toQuarters(months);
+  return {
+    head: ["Rate", ...periods.map(([label]) => label)],
+    body: Object.keys(RATES).map((name, i) => [name, ...periods.map((p) => p[i + 1])]),
+  };
+}
+
+function render() {
+  for (const b of $("period").children) b.setAttribute("aria-pressed", b.dataset.p === period);
+  $("rule").textContent = RULES[period];
+  const cell = (v) => (v == null ? '<td class="na">n.a.</td>' : `<td>${v.toFixed(2)}</td>`);
+  const { head, body } = view();
+  $("card").innerHTML = `<div class="scroll" tabindex="0"><table>
+    <thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead>
+    <tbody>${body.map(([label, ...values]) => `<tr><th scope="row">${label}</th>${values.map(cell).join("")}</tr>`).join("")}</tbody>
+  </table></div>`;
+}
+
+$("period").onclick = (e) => {
+  if (!e.target.dataset.p) return;
+  period = e.target.dataset.p;
+  render();
+};
+
+// SheetJS loads only when a download is clicked.
+function loadXlsx() {
+  return window.XLSX ? Promise.resolve() : new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+    s.onload = ok;
+    s.onerror = () => fail(new Error("could not load the Excel library"));
+    document.head.append(s);
+  });
+}
+
+$("dl").onclick = async () => {
+  $("dl").disabled = true;
+  try {
+    await loadXlsx();
+    const { head, body } = view();
+    head[0] = "Rate (Percent per annum)";
+    const ws = XLSX.utils.aoa_to_sheet([head, ...body]);
+    ws["!cols"] = head.map((h, i) => ({ wch: i ? Math.max(10, h.length + 2) : 34 }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, period === "Month" ? "Monthly" : "Quarterly");
+    XLSX.writeFile(wb, `BOT_Key-Interest-Rates_${period}.xlsx`);
+  } catch (e) {
+    alert("Download failed: " + e.message);
+  } finally {
+    $("dl").disabled = false;
+  }
+};
+
+(async () => {
+  try {
+    const res = await fetch("data/stat_monthly.json", { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    months = toMonths((await res.json()).rows);
+    if (!months.length) throw new Error("no rows for these series");
+  } catch (e) {
+    $("updated").textContent = "";
+    $("card").innerHTML = '<div class="empty">Could not load the rates. Check that their codes are in series.json and that “Fetch BOT data” has run.</div>';
+    console.error(e);
+    return;
+  }
+  $("updated").textContent = `${months.at(-1)[0]} to ${months[0][0]} · checked daily at 09:00 Bangkok time`;
+  $("dl").disabled = false;
+  render();
+})();
+</script>
+</body>
+</html>
