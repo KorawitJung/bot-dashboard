@@ -116,9 +116,9 @@ function toQuarters(months) {
   return [...quarters.values()];
 }
 
-// One row per rate, one column per period, newest first like BOT's own report.
+// One row per rate, one column per period, oldest to newest.
 function view() {
-  const periods = period === "Month" ? months : toQuarters(months);
+  const periods = (period === "Month" ? months : toQuarters(months)).toReversed();
   return {
     head: ["Rate", ...periods.map(([label]) => label)],
     body: Object.keys(RATES).map((name, i) => [name, ...periods.map((p) => p[i + 1])]),
@@ -134,14 +134,14 @@ function render() {
     <thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead>
     <tbody>${body.map(([label, ...values]) => `<tr><th scope="row">${label}</th>${values.map(cell).join("")}</tr>`).join("")}</tbody>
   </table></div>`;
+  const scroll = $("card").firstElementChild;
+  scroll.scrollLeft = scroll.scrollWidth;   // open on the latest period
   $("charts").replaceChildren(...CHARTS.map(() => Object.assign(document.createElement("section"), { className: "card chart" })));
   CHARTS.forEach((chart, i) => drawChart($("charts").children[i], chart, head.slice(1), new Map(body.map(([name, ...v]) => [name, v]))));
 }
 
-// The table runs newest to oldest; a chart reads oldest to newest, so it reverses the periods.
-function drawChart(box, { title, step, series }, periods, values) {
-  const labels = periods.toReversed();
-  const lines = Object.entries(series).map(([name, color]) => ({ name, color, v: values.get(name).toReversed() }));
+function drawChart(box, { title, step, series }, labels, values) {
+  const lines = Object.entries(series).map(([name, color]) => ({ name, color, v: values.get(name) }));
   const all = lines.flatMap((l) => l.v).filter((v) => v != null);
   const lo = Math.floor(Math.min(...all) / step) * step, hi = Math.ceil(Math.max(...all) / step) * step;
   box.innerHTML = `<h2>${title}</h2><div class="legend">${lines.map((l) =>
