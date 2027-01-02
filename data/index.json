@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-01T09:18:34+00:00",
+ "updated": "2027-01-02T08:48:03+00:00",
  "apis": [
   {
    "api_id": "fx_daily_avg",
@@ -82,39 +82,39 @@
  "last_run": [
   {
    "api_id": "fx_daily_avg",
-   "status": "failed",
-   "rows_saved": 0,
-   "error": "HTTP 400: {\"httpCode\":\"400\",\"httpMessage\":\"Bad Request\",\"moreInformation\":[{\"message\":\"technical error\"}]}"
+   "status": "ok",
+   "rows_saved": 608,
+   "error": ""
   },
   {
    "api_id": "ir_interbank",
-   "status": "failed",
-   "rows_saved": 0,
-   "error": "HTTP 400: {\"httpCode\":\"400\",\"httpMessage\":\"Bad Request\",\"moreInformation\":[{\"message\":\"technical error\"}]}"
+   "status": "ok",
+   "rows_saved": 100,
+   "error": ""
   },
   {
    "api_id": "bond_auction",
    "status": "ok",
-   "rows_saved": 0,
+   "rows_saved": 5,
    "error": ""
   },
   {
    "api_id": "fi_holidays",
-   "status": "failed",
-   "rows_saved": 0,
-   "error": "HTTP 400: \"Login failed for user 'cdwapp'.\""
+   "status": "ok",
+   "rows_saved": 39,
+   "error": ""
   },
   {
    "api_id": "stat_annual",
-   "status": "failed",
-   "rows_saved": 0,
-   "error": "HTTP 400: {\"httpCode\":\"400\",\"httpMessage\":\"Bad Request\",\"moreInformation\":[{\"message\":\"technical error\"}]}"
+   "status": "ok",
+   "rows_saved": 84,
+   "error": ""
   },
   {
    "api_id": "stat_monthly",
-   "status": "failed",
-   "rows_saved": 0,
-   "error": "HTTP 400: {\"httpCode\":\"400\",\"httpMessage\":\"Bad Request\",\"moreInformation\":[{\"message\":\"technical error\"}]}"
+   "status": "ok",
+   "rows_saved": 173,
+   "error": ""
   }
  ],
  "has_catalog": true
